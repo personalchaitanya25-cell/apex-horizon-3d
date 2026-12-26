@@ -47,27 +47,35 @@ html, body, #app {
   touch-action: none;
 }
 
-/* Speed lines & nitro edge glow */
+/* Speed lines, subtle edge motion vignette & nitro glow (GPU-composited, zero WebGL overhead) */
 #speed-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 2;
   opacity: 0;
-  transition: opacity 0.15s ease-out;
+  transition: opacity 0.16s ease-out;
+  will-change: opacity;
 }
 #speed-vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at center, transparent 48%, rgba(0, 229, 255, 0.28) 100%);
+  background: radial-gradient(ellipse at center, transparent 46%, rgba(4, 18, 32, 0.34) 80%, rgba(0, 229, 255, 0.32) 100%);
   opacity: 0;
-  transition: opacity 0.16s ease-out;
+  transition: opacity 0.18s ease-out;
 }
 #speed-lines {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  transform-origin: center center;
+  animation: speedLinesPulse 0.18s linear infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes speedLinesPulse {
+  from { transform: scale(1.0); }
+  to { transform: scale(1.055); }
 }
 
 /* Rotate Hint (non-blocking subtle banner on portrait menu) */
@@ -324,40 +332,65 @@ html, body, #app {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  padding: 14px calc(24px + var(--sar)) calc(22px + var(--sab)) calc(24px + var(--sal));
-  gap: 20px;
+  padding: 14px calc(20px + var(--sar)) calc(20px + var(--sab)) calc(20px + var(--sal));
+  gap: 16px;
   background: linear-gradient(to top, rgba(5, 8, 14, 0.72) 0%, rgba(5, 8, 14, 0.16) 55%, transparent 100%);
+}
+
+.brand-mini-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow: 0 0 10px rgba(255, 184, 48, 0.35);
+}
+
+.hero-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hero-logo-img {
+  width: clamp(50px, 6.2vw, 76px);
+  height: clamp(50px, 6.2vw, 76px);
+  border-radius: 15px;
+  object-fit: cover;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 10px 28px rgba(20, 7, 53, 0.72), 0 0 18px rgba(0, 229, 255, 0.22);
+  flex-shrink: 0;
 }
 
 .hero-kicker {
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.15em;
   color: var(--cyan);
   margin-bottom: 2px;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
 }
 
 .hero-title {
   font-family: var(--font-display);
-  font-size: clamp(40px, 7.2vw, 76px);
+  font-size: clamp(32px, 4.8vw, 56px);
   font-weight: 700;
-  line-height: 0.92;
+  line-height: 0.90;
   letter-spacing: 0.04em;
   color: #ffffff;
-  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.78);
 }
 .hero-title span {
-  color: var(--cyan);
+  display: block;
+  color: #ffc233;
 }
 
 .hero-car-name {
-  margin-top: 6px;
+  margin-top: 5px;
   font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.16em;
-  color: rgba(255, 255, 255, 0.76);
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.80);
 }
 
 .menu-dock {
@@ -1215,7 +1248,13 @@ html, body, #app {
 
 /* Compact landscape phones (short height incl. 920x460) */
 @media (max-height: 540px) and (orientation: landscape) {
-  .hero-title { font-size: clamp(40px, 6.2vw, 56px); }
+  .menu-body { padding: 10px calc(18px + var(--sar)) calc(14px + var(--sab)) calc(18px + var(--sal)); gap: 12px; }
+  .hero-brand-row { gap: 10px; }
+  .hero-logo-img { width: 52px; height: 52px; border-radius: 13px; }
+  .hero-kicker { font-size: 9.5px; letter-spacing: 0.12em; white-space: nowrap; }
+  .hero-title { font-size: clamp(28px, 3.8vw, 38px); }
+  .hero-car-name { font-size: 11px; margin-top: 3px; }
+  .mode-btn { padding: 6px 10px; font-size: 12.5px; white-space: nowrap; }
   .top-bar { padding-top: calc(8px + var(--sat)); padding-bottom: 4px; }
   .garage-panel {
     top: calc(54px + var(--sat));

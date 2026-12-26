@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#070b12" />
+  <meta name="theme-color" content="#140735" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Apex Horizon 3D — Premium 3D endless highway car racing game designed for Android mobile Chrome." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b12'/%3E%3Cpath d='M12 46 L26 16 H38 L52 46 H42 L32 24 L22 46 Z' fill='%2300e5ff'/%3E%3Cpath d='M23 40 H41 L44 46 H20 Z' fill='%23ffb300'/%3E%3C/svg%3E" />
+  <meta name="description" content="Strange Racers — Premium 3D highway racing, AI circuit racing, and open-world driving game designed for mobile." />
+  <link rel="icon" type="image/png" href="./favicon.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
-  <title>Apex Horizon 3D — Endless Highway Racing</title>
+  <title>Strange Racers — 3D Car Racing Game</title>
   <link rel="stylesheet" href="./src/styles/main.css" />
 </head>
 <body>
@@ -41,7 +42,7 @@
     <section id="screen-menu" class="screen active">
       <header class="top-bar">
         <div class="brand-mini">
-          <span class="brand-dot"></span>
+          <img src="./favicon.png" alt="" class="brand-mini-logo" />
           <span class="mono-label">BEST <strong id="menu-best-score">0</strong></span>
         </div>
 
@@ -71,8 +72,13 @@
 
       <div class="menu-body">
         <div class="hero-title-block">
-          <div class="hero-kicker">ENDLESS HIGHWAY RACING</div>
-          <h1 class="hero-title">APEX <span>HORIZON</span></h1>
+          <div class="hero-brand-row">
+            <img src="./icon-192.png" alt="Strange Racers" class="hero-logo-img" />
+            <div>
+              <div class="hero-kicker">3D HIGHWAY &bull; RACE &bull; OPEN WORLD</div>
+              <h1 class="hero-title">STRANGE <span>RACERS</span></h1>
+            </div>
+          </div>
           <p class="hero-car-name" id="menu-car-tag">VELOCE GT &bull; GT COUPE</p>
         </div>
 

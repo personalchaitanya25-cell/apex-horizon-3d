@@ -172,9 +172,13 @@ export class GameEngine {
     this.time = 0;
     this.hudEmitTimer = 0;
 
-    // Speed lines canvas callback data
+    // Speed lines canvas callback data & adaptive mobile DPR state
     this.rafId = null;
     this.lastTs = 0;
+    this.maxTargetDpr = 1.5;
+    this.adaptiveDpr = 1.5;
+    this.fpsAccum = 0;
+    this.fpsFrames = 0;
 
     this.applySettings();
     this.loadPlayerCar(this.save?.selectedCarId || 'veloce');
@@ -217,16 +221,34 @@ export class GameEngine {
     const nativeDpr = window.devicePixelRatio || 1;
 
     if (q === 'low') {
+      this.maxTargetDpr = 1.0;
+      this.adaptiveDpr = 1.0;
       this.renderer.setPixelRatio(1.0);
       this.renderer.shadowMap.enabled = false;
     } else if (q === 'high') {
-      this.renderer.setPixelRatio(Math.min(nativeDpr, 2.0));
+      this.maxTargetDpr = Math.min(nativeDpr, 2.0);
+      this.adaptiveDpr = this.maxTargetDpr;
+      this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
-      this.lights.dir.shadow.mapSize.set(2048, 2048);
+      if (this.lights.dir.shadow.mapSize.x !== 2048) {
+        this.lights.dir.shadow.mapSize.set(2048, 2048);
+        if (this.lights.dir.shadow.map) {
+          this.lights.dir.shadow.map.dispose();
+          this.lights.dir.shadow.map = null;
+        }
+      }
     } else {
-      this.renderer.setPixelRatio(Math.min(nativeDpr, 1.5));
+      this.maxTargetDpr = Math.min(nativeDpr, 1.5);
+      this.adaptiveDpr = this.maxTargetDpr;
+      this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
-      this.lights.dir.shadow.mapSize.set(1024, 1024);
+      if (this.lights.dir.shadow.mapSize.x !== 1024) {
+        this.lights.dir.shadow.mapSize.set(1024, 1024);
+        if (this.lights.dir.shadow.map) {
+          this.lights.dir.shadow.map.dispose();
+          this.lights.dir.shadow.map = null;
+        }
+      }
     }
 
     const envId = s.environment || 'sunset';
@@ -234,6 +256,7 @@ export class GameEngine {
     this.world.setEnvironment(envId, this.lights);
     this.race.setEnvironment(envCfg);
     this.openWorld.setEnvironment(envCfg);
+    this.playerCar?.setEnvironmentLights?.(envId === 'sunset');
     this.world.setTwoWay(this.save?.mode === 'twoway');
     this.sound.setConfig(s.sfx !== false, s.volume ?? 0.75);
   }
@@ -243,6 +266,7 @@ export class GameEngine {
     this.world.setEnvironment(envId, this.lights);
     this.race.setEnvironment(envCfg);
     this.openWorld.setEnvironment(envCfg);
+    this.playerCar?.setEnvironmentLights?.(envId === 'sunset');
   }
 
   setMode(mode) {
@@ -261,6 +285,7 @@ export class GameEngine {
     this.playerCarDef = carDef;
     this.playerStats = getEffectiveCarStats(carDef, upgrades);
     this.playerCar = buildSportsCar(carDef, paintDef);
+    this.playerCar.setEnvironmentLights?.((this.save?.settings?.environment || 'sunset') === 'sunset');
     this.playerCar.root.position.set(this.playerX, 0, 0);
     this.scene.add(this.playerCar.root);
   }
@@ -893,11 +918,11 @@ export class GameEngine {
 
   updateCamera(dt) {
     if (this.state === STATE.MENU) {
-      // Hero highway rolling camera sweep
-      const sway = Math.sin(this.time * 0.35) * 2.2;
-      this.camera.position.set(2.4 + sway, 2.35, 7.6);
-      this.camera.lookAt(0, 0.85, -10);
-      this.camera.fov += (52 - this.camera.fov) * Math.min(1, 5 * dt);
+      // Hero highway low three-quarter rolling sweep showing sculpted car & city skyline
+      const sway = Math.sin(this.time * 0.35) * 2.1;
+      this.camera.position.set(2.2 + sway, 1.98, 6.55);
+      this.camera.lookAt(0, 0.72, -10);
+      this.camera.fov += (50 - this.camera.fov) * Math.min(1, 5 * dt);
       this.camera.updateProjectionMatrix();
       return;
     }
@@ -907,45 +932,42 @@ export class GameEngine {
         this.garageAngle += dt * 0.30;
       }
       const isLandscape = window.innerWidth > window.innerHeight;
-      const dist = isLandscape ? 7.35 : 8.2;
+      const dist = isLandscape ? 6.45 : 7.6;
       const cx = Math.sin(this.garageAngle) * dist;
       const cz = Math.cos(this.garageAngle) * dist;
-      // Offset look target right in landscape so car sits cleanly left of the garage panel
-      const offsetX = isLandscape ? 1.55 : 0;
-      const camPos = new THREE.Vector3(cx, isLandscape ? 2.05 : 2.35, cz);
+      const offsetX = isLandscape ? 1.42 : 0;
+      const camPos = new THREE.Vector3(cx, isLandscape ? 1.72 : 2.15, cz);
       this.camera.position.lerp(camPos, Math.min(1, 8 * dt));
       const lookRight = new THREE.Vector3(Math.cos(this.garageAngle), 0, -Math.sin(this.garageAngle)).multiplyScalar(offsetX);
-      this.camera.lookAt(lookRight.x, isLandscape ? 0.62 : 0.05, lookRight.z);
-      this.camera.fov += (46 - this.camera.fov) * Math.min(1, 6 * dt);
+      this.camera.lookAt(lookRight.x, isLandscape ? 0.56 : 0.05, lookRight.z);
+      this.camera.fov += (44 - this.camera.fov) * Math.min(1, 6 * dt);
       this.camera.updateProjectionMatrix();
       return;
     }
 
-    // Gameplay / Crash cameras (balanced horizon + clear view of car above speedometer)
+    // Gameplay / Crash cameras (heroic lower supercar scale + rich horizon depth)
     const speedKmh = this.speedMs * 3.6;
     let targetX = this.playerX * 0.86;
-    let targetY = 2.55;
-    let targetZ = 8.6;
-    let lookY = -0.35;
+    let targetY = 2.18;
+    let targetZ = 7.35;
+    let lookY = -0.15;
     let lookZ = -18;
-    let baseFov = 62;
+    let baseFov = 58;
 
     if (this.cameraMode === 1) {
-      // Close Action Cam (clear of rear trunk/speedo)
       targetX = this.playerX * 0.96;
-      targetY = 1.92;
-      targetZ = 5.65;
-      lookY = 0.05;
+      targetY = 1.68;
+      targetZ = 5.1;
+      lookY = 0.08;
       lookZ = -26;
-      baseFov = 68;
+      baseFov = 64;
     } else if (this.cameraMode === 2) {
-      // Elevated Tactical Cam
       targetX = this.playerX * 0.78;
-      targetY = 5.4;
-      targetZ = 10.9;
+      targetY = 5.2;
+      targetZ = 10.6;
       lookY = 0.0;
       lookZ = -16;
-      baseFov = 58;
+      baseFov = 56;
     }
 
     // Subtle lag + nitro punch-back
@@ -965,7 +987,29 @@ export class GameEngine {
     const speedFovBoost = Math.min(16, (speedKmh / 340) * 16);
     const targetFov = baseFov + speedFovBoost + (this.isNitroActive ? 10 : 0);
     this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
+    const bankTarget = Math.max(-0.032, Math.min(0.032, -this.playerVelX * 0.0022));
+    this._camBank = (this._camBank || 0) + (bankTarget - (this._camBank || 0)) * Math.min(1, 8 * dt);
+    this.camera.rotateZ(this._camBank);
     this.camera.updateProjectionMatrix();
+  }
+
+  adaptResolution(rawDt) {
+    // Only adjust dynamically when player isn't on a low-end manual lock
+    if (this.maxTargetDpr <= 1.0 || rawDt > 0.25) return;
+    this.fpsAccum += rawDt;
+    this.fpsFrames += 1;
+    if (this.fpsAccum >= 1.8) {
+      const avgFps = this.fpsFrames / this.fpsAccum;
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+      if (avgFps < 40 && this.adaptiveDpr > 0.85) {
+        this.adaptiveDpr = Math.max(0.85, +(this.adaptiveDpr - 0.15).toFixed(2));
+        this.renderer.setPixelRatio(this.adaptiveDpr);
+      } else if (avgFps > 55 && this.adaptiveDpr < this.maxTargetDpr) {
+        this.adaptiveDpr = Math.min(this.maxTargetDpr, +(this.adaptiveDpr + 0.15).toFixed(2));
+        this.renderer.setPixelRatio(this.adaptiveDpr);
+      }
+    }
   }
 
   loop(ts) {
@@ -974,6 +1018,7 @@ export class GameEngine {
     this.lastTs = ts;
     const dt = Math.min(rawDt, 0.05);
     this.time += dt;
+    this.adaptResolution(rawDt);
 
     if (this.state === STATE.RACE) {
       this.race.update(dt, this.time);

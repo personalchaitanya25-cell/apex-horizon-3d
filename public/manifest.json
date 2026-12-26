@@ -1,17 +1,23 @@
 {
-  "name": "Apex Horizon 3D",
-  "short_name": "Apex Horizon",
-  "description": "Premium 3D endless highway car racing game built for mobile Chrome.",
+  "name": "Strange Racers",
+  "short_name": "Strange Racers",
+  "description": "3D highway racing, AI circuit racing, and open-world driving game built for mobile.",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#070b12",
-  "theme_color": "#00e5ff",
+  "background_color": "#140735",
+  "theme_color": "#140735",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23070b12'/%3E%3Cpath d='M36 132 L78 52 H114 L156 132 H126 L96 74 L66 132 Z' fill='%2300e5ff'/%3E%3Cpath d='M70 116 H122 L130 132 H62 Z' fill='%23ffb300'/%3E%3C/svg%3E",
+      "src": "./icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

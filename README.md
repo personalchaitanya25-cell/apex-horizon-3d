@@ -1,4 +1,4 @@
-# Apex Horizon 3D
+# Strange Racers
 
 A premium, mobile-first **3D car racing game** built with **Three.js**, **WebGL**, **Vite**, and **Capacitor (Android)** — playable in mobile Chrome, desktop browsers, and offline as an Android APK.
 

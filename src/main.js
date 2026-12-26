@@ -119,12 +119,12 @@ function updateSpeedoAndEffects(data) {
   const speedOverlay = $('speed-overlay');
   const speedVig = $('speed-vignette');
   if (data.isNitro) {
-    speedOverlay.style.opacity = '0.92';
-    speedVig.style.opacity = '0.95';
-  } else if (absSpeed > 175 && !isRev) {
-    const f = Math.min(0.65, (absSpeed - 175) / 140);
+    speedOverlay.style.opacity = '0.94';
+    speedVig.style.opacity = '0.96';
+  } else if (absSpeed > 140 && !isRev) {
+    const f = Math.min(0.72, (absSpeed - 140) / 160);
     speedOverlay.style.opacity = f.toFixed(2);
-    speedVig.style.opacity = (f * 0.4).toFixed(2);
+    speedVig.style.opacity = (f * 0.52).toFixed(2);
   } else {
     speedOverlay.style.opacity = '0';
     speedVig.style.opacity = '0';

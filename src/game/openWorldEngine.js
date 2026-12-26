@@ -23,47 +23,17 @@ import {
 } from './openWorldMap.js';
 import {
   createTerrainTexture,
-  createBuildingTexture,
   createGlowTexture,
-  createCoinTexture
+  createCoinTexture,
+  createCityRoadTextures,
+  createCrosswalkTexture,
+  createSidewalkTexture
 } from './textures.js';
+import { createWaterShaderMaterial, syncWaterUniforms } from './shaders.js';
+import { createArchitectureKit } from './architecture.js';
 import { buildSportsCar } from './carBuilder.js';
 import { buildTrafficVehicle } from './trafficBuilder.js';
-import { getCarById, getPaintById, getEffectiveCarStats } from './data.js';
-
-function createCityRoadStripeTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#262b34';
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle asphalt mineral grain
-  for (let i = 0; i < 2400; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const v = Math.random() > 0.5 ? 210 : 12;
-    ctx.fillStyle = `rgba(${v},${v},${v + 5},0.06)`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-  // White curb edges
-  ctx.fillStyle = 'rgba(235,240,245,0.86)';
-  ctx.fillRect(6, 0, 6, 256);
-  ctx.fillRect(244, 0, 6, 256);
-  // Dashed center divider (amber double hints)
-  ctx.fillStyle = '#f5a600';
-  for (let y = 12; y < 256; y += 64) {
-    ctx.fillRect(123, y, 4, 34);
-    ctx.fillRect(129, y, 4, 34);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
-}
+import { ENVIRONMENTS, getCarById, getPaintById, getEffectiveCarStats } from './data.js';
 
 export class OpenWorldController {
   constructor(engine) {
@@ -122,13 +92,13 @@ export class OpenWorldController {
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
-    // 1) Textured Terrain Ground (split west/east around coastal bay water channel)
+    // 1) Readable Coastal Terrain Ground (no double-darkening!)
     const terrainTex = createTerrainTexture();
-    terrainTex.repeat.set(22, 22);
+    terrainTex.repeat.set(24, 24);
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: terrainTex,
-      color: 0x454e54,
-      roughness: 0.94,
+      color: 0xaab8a6,
+      roughness: 0.92,
       metalness: 0.02
     });
     const westGround = new THREE.Mesh(new THREE.PlaneGeometry(340, 440), this.terrainMat);
@@ -136,58 +106,121 @@ export class OpenWorldController {
     westGround.position.set(-58, -0.05, 0);
     westGround.receiveShadow = true;
 
-    const eastGround = new THREE.Mesh(new THREE.PlaneGeometry(95, 440), this.terrainMat);
+    const eastGround = new THREE.Mesh(new THREE.PlaneGeometry(110, 440), this.terrainMat);
     eastGround.rotation.x = -Math.PI / 2;
-    eastGround.position.set(207, -0.05, 0);
+    eastGround.position.set(214, -0.05, 0);
     eastGround.receiveShadow = true;
     this.root.add(westGround, eastGround);
 
-    // 2) Coastal Bay Water Channel (glistening turquoise sea under the twin bridges!)
-    const waterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0b6380,
-      metalness: 0.55,
-      roughness: 0.14,
-      clearcoat: 1.0,
-      envMapIntensity: 1.6
-    });
-    this.waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(54, 460), waterMat);
+    // Distant coastal hill silhouettes & skyline horizon curtain around perimeter
+    const hillGeo = new THREE.ConeGeometry(1, 1, 7);
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x4b4254, roughness: 0.96 });
+    const silBoxMat = new THREE.MeshStandardMaterial({ color: 0x3b3148, roughness: 0.85, metalness: 0.2 });
+    this.hillMat = hillMat;
+    this.silBoxMat = silBoxMat;
+    for (let i = 0; i < 20; i++) {
+      const ang = (i / 20) * Math.PI * 2;
+      const dist = 255 + (i % 3) * 28;
+      const hill = new THREE.Mesh(hillGeo, hillMat);
+      hill.scale.set(55 + (i % 4) * 18, 28 + (i % 5) * 12, 55 + (i % 3) * 14);
+      hill.position.set(Math.cos(ang) * dist, 10, Math.sin(ang) * dist);
+      this.root.add(hill);
+    }
+    for (let i = 0; i < 16; i++) {
+      const ang = -Math.PI * 0.8 + (i / 15) * Math.PI * 1.4;
+      const sil = new THREE.Mesh(unitBox, silBoxMat);
+      const sh = 24 + ((i * 19) % 44);
+      sil.scale.set(16 + (i % 3) * 6, sh, 16);
+      sil.position.set(Math.cos(ang) * 238, sh * 0.5 - 2, Math.sin(ang) * 225);
+      this.root.add(sil);
+    }
+
+    // 2) Animated GLSL Coastal Bay Water Channel (Fresnel sky reflections, ripples, sun path & shoreline foam!)
+    this.waterMat = createWaterShaderMaterial(ENVIRONMENTS.sunset);
+    this.waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(54, 460, 1, 1), this.waterMat);
     this.waterMesh.rotation.x = -Math.PI / 2;
     this.waterMesh.position.set(136, -1.6, 0);
     this.root.add(this.waterMesh);
 
-    // Concrete seawall embankments lining bay channel
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x565f6d, roughness: 0.85 });
-    for (const sx of [BAY_WATER.minX - 1.2, BAY_WATER.maxX + 1.2]) {
+    // Concrete seawall embankments + sunlit paver waterfront boardwalk promenades + harbor rails & glowing bollards
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a93a0, roughness: 0.78 });
+    const paverTex = createSidewalkTexture();
+    paverTex.repeat.set(3, 60);
+    const promenadeMat = new THREE.MeshStandardMaterial({ map: paverTex, color: 0xe6eaf0, roughness: 0.78 });
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x3b4454, metalness: 0.75, roughness: 0.35 });
+    const bollardGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
+    const harborRailMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, metalness: 0.78, roughness: 0.28 });
+
+    for (const [sx, side] of [[BAY_WATER.minX - 1.2, -1], [BAY_WATER.maxX + 1.2, 1]]) {
       const bank = new THREE.Mesh(unitBox, wallMat);
-      bank.scale.set(2.4, 2.6, 440);
+      bank.scale.set(2.8, 2.8, 440);
       bank.position.set(sx, -1.1, 0);
       this.root.add(bank);
+
+      // Sunlit concrete paver boardwalk promenade along bayfront
+      const walk = new THREE.Mesh(unitBox, promenadeMat);
+      walk.scale.set(9.5, 0.24, 420);
+      walk.position.set(sx + side * 5.8, 0.06, 0);
+      walk.receiveShadow = true;
+      this.root.add(walk);
+
+      // Harbor railing top rail
+      const hRail = new THREE.Mesh(unitBox, harborRailMat);
+      hRail.scale.set(0.14, 0.14, 420);
+      hRail.position.set(sx + side * 1.1, 1.02, 0);
+      this.root.add(hRail);
+
+      // Waterfront bollards with warm glow caps every 24m
+      for (let bz = -168; bz <= 168; bz += 24) {
+        const post = new THREE.Mesh(unitBox, bollardMat);
+        post.scale.set(0.28, 1.08, 0.28);
+        post.position.set(sx + side * 1.1, 0.54, bz);
+        const cap = new THREE.Mesh(unitBox, bollardGlowMat);
+        cap.scale.set(0.22, 0.18, 0.22);
+        cap.position.set(sx + side * 1.1, 1.14, bz);
+        this.root.add(post, cap);
+      }
     }
 
-    // 3) Flat Roads + Shortcut + Arched Suspension Bridges
-    const roadTex = createCityRoadStripeTexture();
+    // 3) PBR City Roads with Sobel normalMap + Shortcut + Crosswalks + Arched Suspension Bridges
+    const cityMaps = createCityRoadTextures();
     this.roadMat = new THREE.MeshStandardMaterial({
-      map: roadTex,
-      roughness: 0.72,
+      map: cityMaps.colorMap,
+      roughnessMap: cityMaps.roughMap,
+      normalMap: cityMaps.normalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughness: 0.78,
       metalness: 0.10,
-      color: 0xa4aab8
+      envMapIntensity: 1.3,
+      color: 0xe6eaf2
     });
 
     for (const seg of ROAD_SEGMENTS) {
-      if (seg.kind === 'bridge') continue; // built with real arched geometry below
+      if (seg.kind === 'bridge') continue;
       const dx = seg.x2 - seg.x1;
       const dz = seg.z2 - seg.z1;
       const len = Math.hypot(dx, dz) + seg.hw * 1.4;
       const ang = Math.atan2(dx, dz);
 
-      const texClone = roadTex.clone();
+      const texClone = cityMaps.colorMap.clone();
       texClone.needsUpdate = true;
       texClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+      const roughClone = cityMaps.roughMap.clone();
+      roughClone.needsUpdate = true;
+      roughClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+      const normClone = cityMaps.normalMap.clone();
+      normClone.needsUpdate = true;
+      normClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+
       const mat = new THREE.MeshStandardMaterial({
         map: texClone,
-        roughness: 0.72,
+        roughnessMap: roughClone,
+        normalMap: normClone,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughness: 0.78,
         metalness: 0.10,
-        color: seg.kind === 'highway' ? 0x9aa2b2 : 0xa6acb8
+        envMapIntensity: 1.3,
+        color: seg.kind === 'highway' ? 0xe0e6f0 : 0xe8edf5
       });
 
       const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(seg.hw * 2, len), mat);
@@ -198,23 +231,64 @@ export class OpenWorldController {
       this.root.add(roadMesh);
     }
 
-    // Clean intersection patches (covering double-striped overlaps cleanly!)
-    const asphaltPlain = new THREE.MeshStandardMaterial({ color: 0x262b34, roughness: 0.75 });
+    // Readable intersection asphalt patches + crisp 4-way zebra crosswalks
+    const asphaltPlain = new THREE.MeshStandardMaterial({
+      color: 0x3b414e,
+      roughness: 0.68,
+      metalness: 0.12,
+      envMapIntensity: 1.35
+    });
+    const crosswalkMat = new THREE.MeshBasicMaterial({
+      map: createCrosswalkTexture(),
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false
+    });
+    const crosswalkGeo = new THREE.PlaneGeometry(13.2, 2.4);
     for (const inter of SIGNAL_INTERSECTIONS) {
-      const patch = new THREE.Mesh(new THREE.PlaneGeometry(16.2, 16.2), asphaltPlain);
+      const patch = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 16.4), asphaltPlain);
       patch.rotation.x = -Math.PI / 2;
       patch.position.set(inter.x, 0.035, inter.z);
       patch.receiveShadow = true;
       this.root.add(patch);
+
+      for (const [cx, cz, ry] of [
+        [0, -7.2, 0], [0, 7.2, 0], [-7.2, 0, Math.PI / 2], [7.2, 0, Math.PI / 2]
+      ]) {
+        const cw = new THREE.Mesh(crosswalkGeo, crosswalkMat);
+        cw.rotation.x = -Math.PI / 2;
+        cw.rotation.z = ry;
+        cw.position.set(inter.x + cx, 0.042, inter.z + cz);
+        this.root.add(cw);
+      }
     }
 
-    // Build BOTH real Arched Suspension Bridges (z = -84 & z = +84)
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd4e0, metalness: 0.78, roughness: 0.28 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.6, roughness: 0.4 });
+    // Build BOTH Iconic Arched Suspension Bridges with Concrete Bay Piers, Truss Girders, Striped Deck, Main Cables & Hangers!
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8e1ec, metalness: 0.80, roughness: 0.24, envMapIntensity: 1.65 });
+    const trussMat = new THREE.MeshStandardMaterial({ color: 0x8d99aa, metalness: 0.65, roughness: 0.36 });
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.72 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x5c6678, metalness: 0.65, roughness: 0.34 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f6, metalness: 0.86, roughness: 0.20 });
     const deckSegs = 24;
     const bridgeSpan = BRIDGE_X_END - BRIDGE_X_START;
+    const pylonTopY = 19.6;
+    const pylonXs = [118, 154];
+    const pylonGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+
+    const cableYAt = (x) => {
+      if (x <= pylonXs[0]) {
+        const t = (x - BRIDGE_X_START) / (pylonXs[0] - BRIDGE_X_START);
+        return 1.2 + Math.pow(Math.max(0, t), 1.45) * (pylonTopY - 1.2);
+      }
+      if (x >= pylonXs[1]) {
+        const t = (BRIDGE_X_END - x) / (BRIDGE_X_END - pylonXs[1]);
+        return 1.2 + Math.pow(Math.max(0, t), 1.45) * (pylonTopY - 1.2);
+      }
+      const u = (x - pylonXs[0]) / (pylonXs[1] - pylonXs[0]) - 0.5;
+      return 9.4 + (u * u) * 4 * (pylonTopY - 9.4);
+    };
+
     for (const bz of BRIDGE_Z_LIST) {
-      // Connectors x=84..94 and x=178..188
       for (const cx of [89, 183]) {
         const apron = new THREE.Mesh(new THREE.PlaneGeometry(12, 15.2), asphaltPlain);
         apron.rotation.x = -Math.PI / 2;
@@ -222,7 +296,6 @@ export class OpenWorldController {
         this.root.add(apron);
       }
 
-      // Curved deck planks matching exact getGroundHeight(x, z)!
       for (let i = 0; i < deckSegs; i++) {
         const x0 = BRIDGE_X_START + (i / deckSegs) * bridgeSpan;
         const x1 = BRIDGE_X_START + ((i + 1) / deckSegs) * bridgeSpan;
@@ -233,136 +306,171 @@ export class OpenWorldController {
         const segLen = Math.hypot(x1 - x0, y1 - y0) + 0.25;
         const slope = Math.atan2(y1 - y0, x1 - x0);
 
+        // Readable asphalt road deck slab
         const slab = new THREE.Mesh(unitBox, asphaltPlain);
-        slab.scale.set(segLen, 0.65, 15.4);
-        slab.position.set(xm, ym - 0.30, bz);
+        slab.scale.set(segLen, 0.55, 15.4);
+        slab.position.set(xm, ym - 0.26, bz);
         slab.rotation.z = slope;
         slab.receiveShadow = true;
         this.root.add(slab);
 
-        // Guard rails along bridge edges
+        // Bright steel underside deck girder fascia (replaces dark flat silhouette!)
+        const girder = new THREE.Mesh(unitBox, trussMat);
+        girder.scale.set(segLen, 0.92, 16.0);
+        girder.position.set(xm, ym - 0.85, bz);
+        girder.rotation.z = slope;
+        this.root.add(girder);
+
+        // Subtle crisp center stripe on bridge deck
+        if (i % 2 === 0) {
+          const dash = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: 0xf7ae12 }));
+          dash.scale.set(segLen * 0.55, 0.05, 0.24);
+          dash.position.set(xm, ym + 0.04, bz);
+          dash.rotation.z = slope;
+          this.root.add(dash);
+        }
+
+        const cy0 = cableYAt(x0);
+        const cy1 = cableYAt(x1);
+        const cLen = Math.hypot(x1 - x0, cy1 - cy0) + 0.1;
+        const cSlope = Math.atan2(cy1 - cy0, x1 - x0);
+        const cym = (cy0 + cy1) * 0.5;
+
         for (const side of [-1, 1]) {
           const r = new THREE.Mesh(unitBox, railMat);
-          r.scale.set(segLen, 0.9, 0.45);
+          r.scale.set(segLen, 0.95, 0.45);
           r.position.set(xm, ym + 0.45, bz + side * 7.6);
           r.rotation.z = slope;
           this.root.add(r);
+
+          const cab = new THREE.Mesh(unitBox, cableMat);
+          cab.scale.set(cLen, 0.30, 0.30);
+          cab.position.set(xm, cym, bz + side * 8.1);
+          cab.rotation.z = cSlope;
+          this.root.add(cab);
+
+          if (i % 2 === 1 && cym - ym > 1.2) {
+            const hangerH = cym - ym;
+            const hanger = new THREE.Mesh(unitBox, cableMat);
+            hanger.scale.set(0.12, hangerH, 0.12);
+            hanger.position.set(xm, ym + hangerH * 0.5, bz + side * 8.1);
+            this.root.add(hanger);
+          }
         }
       }
 
-      // Twin Iconic Suspension Pylons + Cables
-      for (const px of [118, 154]) {
+      // Twin Suspension Towers + Concrete Water Foundation Piers + Glowing Cyan Crossbeams
+      for (const px of pylonXs) {
+        const pier = new THREE.Mesh(unitBox, pierMat);
+        pier.scale.set(4.8, 7.2, 20.4);
+        pier.position.set(px, -1.6, bz);
+        this.root.add(pier);
+
         for (const side of [-1, 1]) {
           const pylon = new THREE.Mesh(unitBox, steelMat);
-          pylon.scale.set(1.8, 22, 1.8);
-          pylon.position.set(px, 9.5, bz + side * 8.1);
+          pylon.scale.set(1.9, 22.5, 1.9);
+          pylon.position.set(px, 9.8, bz + side * 8.1);
           this.root.add(pylon);
         }
         const cross = new THREE.Mesh(unitBox, steelMat);
-        cross.scale.set(1.6, 1.4, 18.0);
-        cross.position.set(px, 18.5, bz);
+        cross.scale.set(1.7, 1.4, 18.2);
+        cross.position.set(px, 18.8, bz);
         this.root.add(cross);
 
-        // Decorative glowing pylon beacon
-        const b = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
-        b.scale.set(0.6, 0.6, 16.5);
-        b.position.set(px, 19.6, bz);
+        const crossMid = new THREE.Mesh(unitBox, steelMat);
+        crossMid.scale.set(1.2, 0.9, 17.6);
+        crossMid.position.set(px, 12.2, bz);
+        this.root.add(crossMid);
+
+        const b = new THREE.Mesh(unitBox, pylonGlowMat);
+        b.scale.set(0.55, 0.55, 16.5);
+        b.position.set(px, 19.9, bz);
         this.root.add(b);
       }
     }
 
-    // 4) Central Bay Park Plaza + Stone Fountain + Trees
+    // 4) Central Bay Park Plaza + Stone Fountain with Animated Spray + Multi-tier Trees
     const parkGrass = new THREE.Mesh(
       new THREE.PlaneGeometry(PARK_RECT.maxX - PARK_RECT.minX, PARK_RECT.maxZ - PARK_RECT.minZ),
-      new THREE.MeshStandardMaterial({ color: 0x2c613e, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ color: 0x3b7d4e, roughness: 0.88 })
     );
     parkGrass.rotation.x = -Math.PI / 2;
     parkGrass.position.set(FOUNTAIN.x, 0.015, FOUNTAIN.z);
     parkGrass.receiveShadow = true;
     this.root.add(parkGrass);
 
-    // Circular stone plaza around fountain (great for drifting / donuts!)
     const plaza = new THREE.Mesh(
       new THREE.CircleGeometry(22, 28),
-      new THREE.MeshStandardMaterial({ color: 0x5c6470, roughness: 0.82 })
+      new THREE.MeshStandardMaterial({ map: paverTex.clone(), color: 0xd8dee6, roughness: 0.78 })
     );
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.set(FOUNTAIN.x, 0.03, FOUNTAIN.z);
     plaza.receiveShadow = true;
     this.root.add(plaza);
 
-    // Central tiered stone fountain
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xbac2cc, roughness: 0.72 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd3de, roughness: 0.65 });
     const fRim = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN.radius, FOUNTAIN.radius + 0.4, 0.95, 24), stoneMat);
     fRim.position.set(FOUNTAIN.x, 0.48, FOUNTAIN.z);
     const fWater = new THREE.Mesh(
       new THREE.CylinderGeometry(FOUNTAIN.radius - 0.6, FOUNTAIN.radius - 0.6, 0.98, 22),
-      new THREE.MeshPhysicalMaterial({ color: 0x16a8d6, metalness: 0.3, roughness: 0.1, clearcoat: 1.0 })
+      new THREE.MeshPhysicalMaterial({ color: 0x18b4e4, metalness: 0.35, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 1.7 })
     );
     fWater.position.set(FOUNTAIN.x, 0.50, FOUNTAIN.z);
     const fSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.3, 4.2, 12), stoneMat);
     fSpire.position.set(FOUNTAIN.x, 2.2, FOUNTAIN.z);
-    this.root.add(fRim, fWater, fSpire);
+    this.fountainJet = new THREE.Mesh(
+      new THREE.ConeGeometry(0.85, 3.2, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xaef0ff, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.fountainJet.rotation.x = Math.PI;
+    this.fountainJet.position.set(FOUNTAIN.x, 5.2, FOUNTAIN.z);
+    this.root.add(fRim, fWater, fSpire, this.fountainJet);
 
-    // Stylized park & boulevard trees (shared geometry/materials)
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 4.2, 6);
-    const canopyGeo = new THREE.ConeGeometry(2.3, 5.2, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x26633d, roughness: 0.84 });
+    // Lush multi-tier park & coastal waterfront boulevard trees
+    const trunkGeo = new THREE.CylinderGeometry(0.20, 0.34, 4.2, 6);
+    const canopyLowGeo = new THREE.ConeGeometry(2.5, 3.6, 7);
+    const canopyMidGeo = new THREE.ConeGeometry(1.9, 3.2, 7);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4b30, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2b7344, roughness: 0.78 });
+    const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x3b8a50, roughness: 0.76 });
     const treePositions = [
       [-64, 22], [-20, 22], [-64, 62], [-20, 62], [-64, 42], [-20, 42],
       [-42, -26], [-26, -42], [-58, -58], [-16, -70], [-70, -16],
+      [102, -52], [102, -24], [102, 24], [102, 52],
       [172, -48], [172, 0], [172, 48], [202, -68], [202, 68],
       [-150, -68], [-150, 68], [-150, 0]
     ];
-    for (const [tx, tz] of treePositions) {
+    for (let ti = 0; ti < treePositions.length; ti++) {
+      const [tx, tz] = treePositions[ti];
+      const sc = 0.88 + (ti % 3) * 0.14;
       const tr = new THREE.Mesh(trunkGeo, trunkMat);
-      tr.position.set(tx, 2.1, tz);
-      const cn = new THREE.Mesh(canopyGeo, leafMat);
-      cn.position.set(tx, 5.2, tz);
-      this.root.add(tr, cn);
+      tr.scale.set(sc, sc, sc);
+      tr.position.set(tx, 2.1 * sc, tz);
+      const cn1 = new THREE.Mesh(canopyLowGeo, ti % 2 === 0 ? leafMat : leafAltMat);
+      cn1.scale.set(sc, sc, sc);
+      cn1.position.set(tx, 4.2 * sc, tz);
+      const cn2 = new THREE.Mesh(canopyMidGeo, leafAltMat);
+      cn2.scale.set(sc, sc, sc);
+      cn2.position.set(tx, 6.2 * sc, tz);
+      this.root.add(tr, cn1, cn2);
     }
 
-    // 5) Downtown Skyscrapers & Coastal Towers with Setback Crowns & Rooftop Beacons
-    for (let i = 0; i < 3; i++) {
-      const tex = createBuildingTexture(i);
-      this.buildingMats.push(new THREE.MeshStandardMaterial({
-        map: tex,
-        emissive: 0x1a1410,
-        emissiveMap: tex,
-        emissiveIntensity: 0.72,
-        roughness: 0.35,
-        metalness: 0.65
-      }));
-    }
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.65, roughness: 0.35 });
-    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
-
-    for (const b of BUILDINGS) {
-      const mat = this.buildingMats[b.variant % this.buildingMats.length];
-      const box = new THREE.Mesh(unitBox, mat);
-      box.scale.set(b.w, b.h, b.d);
-      box.position.set(b.x, b.h * 0.5 - 0.1, b.z);
-      box.castShadow = true;
-      box.receiveShadow = true;
-      this.root.add(box);
-
-      if (b.h >= 24) {
-        const crown = new THREE.Mesh(unitBox, crownMat);
-        crown.scale.set(b.w * 0.66, 2.8, b.d * 0.66);
-        crown.position.set(b.x, b.h + 1.3, b.z);
-        this.root.add(crown);
-
-        const bcn = new THREE.Mesh(unitBox, beaconMat);
-        bcn.scale.set(0.55, 0.55, 0.55);
-        bcn.position.set(b.x, b.h + 3.0, b.z);
-        this.root.add(bcn);
-      }
+    // 5) 6-Style Varied Modern Architecture Downtown & Waterfront Towers (replaces ALL flat boxes!)
+    this.archKit = createArchitectureKit();
+    for (let bi = 0; bi < BUILDINGS.length; bi++) {
+      const b = BUILDINGS[bi];
+      const bGroup = this.archKit.buildBuilding(b.w, b.h, b.d, b.variant % 5, bi % 6);
+      bGroup.position.set(b.x, -0.05, b.z);
+      this.root.add(bGroup);
     }
 
-    // 6) Real Working Traffic Light Signals at all 9 City Intersections
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, metalness: 0.72, roughness: 0.45 });
+    // 6) Real Working Traffic Light Signals at all 9 City Intersections (shared halo material!)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, metalness: 0.76, roughness: 0.40 });
     const lampGlowTex = createGlowTexture('rgba(255,214,140,0.88)', 'rgba(255,150,50,0)');
+    const sharedHaloMat = new THREE.SpriteMaterial({
+      map: lampGlowTex, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    this.lampGlowMats.push(sharedHaloMat);
 
     for (const inter of SIGNAL_INTERSECTIONS) {
       const post = new THREE.Mesh(unitBox, poleMat);
@@ -386,14 +494,9 @@ export class OpenWorldController {
       ewOrb.position.set(inter.x + 6.2, 5.55, inter.z + 8.6);
       this.root.add(nsOrb, ewOrb);
 
-      // Subtle warm intersection streetlamp halo
-      const haloMat = new THREE.SpriteMaterial({
-        map: lampGlowTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false
-      });
-      const halo = new THREE.Sprite(haloMat);
+      const halo = new THREE.Sprite(sharedHaloMat);
       halo.position.set(inter.x + 7.4, 6.5, inter.z + 7.4);
-      halo.scale.set(5.2, 5.2, 1);
-      this.lampGlowMats.push(haloMat);
+      halo.scale.set(5.4, 5.4, 1);
       this.root.add(halo);
 
       this.trafficLights.push({ inter, nsMat, ewMat });
@@ -506,24 +609,32 @@ export class OpenWorldController {
 
   setEnvironment(cfg) {
     if (!this.built) return;
+    const isSunset = cfg.id === 'sunset';
     this.terrainMat.color.setHex(cfg.grassTint);
     for (const m of this.lampGlowMats) {
-      m.opacity = cfg.lampGlow ? 0.58 : 0.0;
+      m.opacity = cfg.lampGlow ? 0.62 : 0.0;
     }
-    for (const bm of this.buildingMats) {
-      bm.emissiveIntensity = cfg.buildingWindowAlpha;
+    if (this.archKit) {
+      this.archKit.setEnvironment(cfg);
     }
-    if (this.waterMesh) {
-      this.waterMesh.material.color.setHex(cfg.id === 'sunset' ? 0x154b66 : 0x0c7ba3);
+    if (this.hillMat) {
+      this.hillMat.color.setHex(isSunset ? 0x4b4254 : 0x627c8c);
+    }
+    if (this.silBoxMat) {
+      this.silBoxMat.color.setHex(isSunset ? 0x3b3148 : 0x7898b0);
+    }
+    if (this.waterMat) {
+      syncWaterUniforms(this.waterMat, cfg);
+    }
+    if (this.player) {
+      this.player.setEnvironmentLights?.(isSunset);
     }
   }
 
   start(save) {
     this.buildOnce();
-    this.setEnvironment(this.engine.world.envId === 'day'
-      ? { grassTint: 0x3b6344, lampGlow: false, buildingWindowAlpha: 0.25, id: 'day' }
-      : { grassTint: 0x2b303a, lampGlow: true, buildingWindowAlpha: 0.9, id: 'sunset' }
-    );
+    const envCfg = ENVIRONMENTS[this.engine.world.envId] || ENVIRONMENTS.sunset;
+    this.setEnvironment(envCfg);
 
     // Hide Endless highway & Race circuit cleanly
     for (const c of this.engine.world.chunks) c.visible = false;
@@ -539,6 +650,7 @@ export class OpenWorldController {
     this.playerCarDef = carDef;
     this.playerStats = getEffectiveCarStats(carDef, upgrades);
     this.player = buildSportsCar(carDef, paintDef);
+    this.player.setEnvironmentLights?.(this.engine.world.envId !== 'day');
     this.root.add(this.player.root);
 
     // Spawn player on Main Avenue facing North toward Downtown & glowing Start Beacon!
@@ -974,14 +1086,14 @@ export class OpenWorldController {
     const cam = this.engine.camera;
     const absKmh = Math.abs(this.speedMs) * 3.6;
 
-    let dist = 8.4;
-    let height = 2.9;
-    let lookAhead = 12;
-    let baseFov = 62;
+    let dist = 7.15;
+    let height = 2.28;
+    let lookAhead = 14;
+    let baseFov = 58;
     if (this.engine.cameraMode === 1) {
-      dist = 5.4; height = 2.1; lookAhead = 18; baseFov = 68;
+      dist = 4.9; height = 1.78; lookAhead = 18; baseFov = 64;
     } else if (this.engine.cameraMode === 2) {
-      dist = 13.5; height = 8.2; lookAhead = 6; baseFov = 58;
+      dist = 12.2; height = 7.6; lookAhead = 6; baseFov = 56;
     }
 
     const backX = Math.sin(this.heading);
@@ -991,21 +1103,24 @@ export class OpenWorldController {
     this.engine.shakeAmount = Math.max(0, this.engine.shakeAmount - dt * 1.8);
 
     this._camGoal.set(
-      this.px + backX * (dist + (this.isNitro ? 1.0 : 0)) + shakeX,
+      this.px + backX * (dist + (this.isNitro ? 0.95 : 0)) + shakeX,
       this.py + height + shakeY,
-      this.pz + backZ * (dist + (this.isNitro ? 1.0 : 0))
+      this.pz + backZ * (dist + (this.isNitro ? 0.95 : 0))
     );
     cam.position.lerp(this._camGoal, Math.min(1, 9.5 * dt));
 
     this._camLook.set(
       this.px - backX * lookAhead,
-      this.py + 0.85,
+      this.py + 0.72,
       this.pz - backZ * lookAhead
     );
     cam.lookAt(this._camLook);
 
     const targetFov = baseFov + Math.min(14, (absKmh / 310) * 14) + (this.isNitro ? 9 : 0);
     cam.fov += (targetFov - cam.fov) * Math.min(1, 6 * dt);
+    const bankTarget = -this.steerAngle * Math.min(0.032, absKmh * 0.00018);
+    this._camBank = (this._camBank || 0) + (bankTarget - (this._camBank || 0)) * Math.min(1, 8 * dt);
+    cam.rotateZ(this._camBank);
     cam.updateProjectionMatrix();
   }
 
@@ -1018,15 +1133,23 @@ export class OpenWorldController {
     this.updateActivities(dt);
     this.updateCamera(dt);
 
-    // Keep sky dome, horizon sun & directional shadow rig centered around player
+    // Keep sky dome & directional shadow rig centered around player
     this.engine.world.skyGroup.position.set(this.px, 0, this.pz);
+    if (this.engine.world.skyMat?.uniforms?.uTime) {
+      this.engine.world.skyMat.uniforms.uTime.value = this.time;
+    }
     this.engine.lights.dir.position.set(this.px + 28, this.py + 34, this.pz - 22);
     this.engine.lights.dir.target.position.set(this.px, this.py, this.pz);
     this.engine.lights.dir.target.updateMatrixWorld();
 
-    // Subtle water shimmer
-    if (this.waterMesh) {
-      this.waterMesh.position.y = -1.6 + Math.sin(this.time * 1.4) * 0.08;
+    // Animate GLSL coastal water waves, Fresnel sky shimmer & fountain jet spray
+    if (this.waterMat?.uniforms?.uTime) {
+      this.waterMat.uniforms.uTime.value = this.time;
+    }
+    if (this.fountainJet) {
+      const pulse = 0.92 + Math.sin(this.time * 9.5) * 0.14;
+      this.fountainJet.scale.set(pulse, 0.95 + Math.cos(this.time * 11) * 0.12, pulse);
+      this.fountainJet.rotation.y += 1.6 * dt;
     }
 
     this.hudTimer -= dt;

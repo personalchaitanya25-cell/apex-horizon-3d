@@ -56,6 +56,10 @@ export class RaceController {
 
   setEnvironment(cfg) {
     this.circuit.setEnvironment(cfg);
+    const isSunset = cfg.id === 'sunset';
+    for (const r of this.racers) {
+      r.mesh?.setEnvironmentLights?.(isSunset);
+    }
   }
 
   start(raceConfig, save) {
@@ -129,6 +133,7 @@ export class RaceController {
       const startOffset = -(7.5 + row * 8.2); // behind start/finish line s = 0
       const startD = col === 0 ? -3.4 : 3.4;
       const carObj = buildSportsCar(def.carDef, def.paintDef);
+      carObj.setEnvironmentLights?.(this.engine.world.envId !== 'day');
       this.group.add(carObj.root);
 
       const racer = {
@@ -673,15 +678,18 @@ export class RaceController {
     }
 
     // Active gameplay camera aligned smoothly to curving tangent
-    let dist = 8.6;
-    let height = 2.65;
+    if (this.engine.world.skyMat?.uniforms?.uTime) {
+      this.engine.world.skyMat.uniforms.uTime.value = time;
+    }
+    let dist = 7.4;
+    let height = 2.28;
     let lookAhead = 18;
-    let lookY = -0.35;
-    let baseFov = 62;
+    let lookY = -0.15;
+    let baseFov = 58;
     if (this.engine.cameraMode === 1) {
-      dist = 5.65; height = 1.98; lookAhead = 24; lookY = 0.05; baseFov = 68;
+      dist = 5.1; height = 1.72; lookAhead = 24; lookY = 0.08; baseFov = 64;
     } else if (this.engine.cameraMode === 2) {
-      dist = 11.2; height = 5.6; lookAhead = 16; lookY = 0.0; baseFov = 58;
+      dist = 10.8; height = 5.4; lookAhead = 16; lookY = 0.0; baseFov = 56;
     }
 
     const nitroPull = p.isNitro ? 1.0 : 0;
@@ -704,6 +712,9 @@ export class RaceController {
 
     const targetFov = baseFov + Math.min(15, (speedKmh / 340) * 15) + (p.isNitro ? 9 : 0);
     cam.fov += (targetFov - cam.fov) * Math.min(1, 6 * dt);
+    const bankTarget = Math.max(-0.032, Math.min(0.032, -(p.velD || 0) * 0.0020));
+    this._camBank = (this._camBank || 0) + (bankTarget - (this._camBank || 0)) * Math.min(1, 7 * dt);
+    cam.rotateZ(this._camBank);
     cam.updateProjectionMatrix();
   }
 

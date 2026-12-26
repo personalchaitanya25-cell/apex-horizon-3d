@@ -1,11 +1,11 @@
 {
   "appId": "com.apexhorizon.racing",
-  "appName": "Apex Horizon 3D",
+  "appName": "Strange Racers",
   "webDir": "dist",
   "bundledWebRuntime": false,
-  "backgroundColor": "#070b12",
+  "backgroundColor": "#140735",
   "android": {
-    "backgroundColor": "#070b12",
+    "backgroundColor": "#140735",
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false

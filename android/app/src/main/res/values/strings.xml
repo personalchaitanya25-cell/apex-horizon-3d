@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Apex Horizon 3D</string>
-    <string name="title_activity_main">Apex Horizon 3D</string>
+    <string name="app_name">Strange Racers</string>
+    <string name="title_activity_main">Strange Racers</string>
     <string name="package_name">com.apexhorizon.racing</string>
     <string name="custom_url_scheme">com.apexhorizon.racing</string>
 </resources>

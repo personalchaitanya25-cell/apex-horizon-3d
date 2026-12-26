@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { createRoadTextures, createBarrierTexture, createBuildingTexture, createTerrainTexture, createGlowTexture } from './textures.js';
+import {
+  createRoadTextures,
+  createBarrierTexture,
+  createTerrainTexture,
+  createGlowTexture,
+  createGrandstandTexture
+} from './textures.js';
+import { createArchitectureKit } from './architecture.js';
 
 export const TRACK_ROAD_HALF = 8.4; // Wider 4-lane racing circuit (16.8m asphalt) for thrilling overtakes
 export const TRACK_SHOULDER = 1.6;
@@ -291,13 +298,13 @@ export class RaceCircuit {
   }
 
   buildGeometry() {
-    // 1) Wide surrounding textured terrain plane
+    // 1) Wide surrounding textured coastal terrain plane (readable neutral tint!)
     const terrainTex = createTerrainTexture();
     terrainTex.repeat.set(42, 42);
     const terrainMat = new THREE.MeshStandardMaterial({
       map: terrainTex,
-      color: 0x454e54,
-      roughness: 0.94,
+      color: 0xaab8a6,
+      roughness: 0.92,
       metalness: 0.02
     });
     const terrain = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), terrainMat);
@@ -307,20 +314,20 @@ export class RaceCircuit {
     this.terrainMat = terrainMat;
     this.root.add(terrain);
 
-    // 2) Curved 4-lane asphalt deck with bump & roughness PBR maps
+    // 2) Curved 4-lane asphalt deck with Sobel normalMap & high-contrast tire-track roughnessMap
     const roadTex = createRoadTextures(false);
     roadTex.colorMap.repeat.set(1, 1);
     roadTex.roughMap.repeat.set(1, 1);
-    roadTex.bumpMap.repeat.set(1, 1);
+    roadTex.normalMap.repeat.set(1, 1);
     this.roadMat = new THREE.MeshStandardMaterial({
       map: roadTex.colorMap,
       roughnessMap: roadTex.roughMap,
-      bumpMap: roadTex.bumpMap,
-      bumpScale: 0.045,
-      roughness: 0.68,
-      metalness: 0.12,
-      envMapIntensity: 1.25,
-      color: 0x9ea3b0,
+      normalMap: roadTex.normalMap,
+      normalScale: new THREE.Vector2(0.30, 0.30),
+      roughness: 0.78,
+      metalness: 0.10,
+      envMapIntensity: 1.35,
+      color: 0xe6eaf2,
       side: THREE.DoubleSide
     });
     const roadMesh = new THREE.Mesh(
@@ -397,9 +404,16 @@ export class RaceCircuit {
       this.root.add(box);
     }
 
-    // 6) Roadside Grandstands flanking Start/Finish straight
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x1c2534, roughness: 0.65, metalness: 0.35 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x00a8cc, roughness: 0.35, metalness: 0.6 });
+    // 6) Roadside Grandstands flanking Start/Finish straight (tiered spectator seating + LED fascia!)
+    const standTex = createGrandstandTexture();
+    const standMat = new THREE.MeshStandardMaterial({
+      map: standTex,
+      roughness: 0.62,
+      metalness: 0.18
+    });
+    const standSideMat = new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.68, metalness: 0.35 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x0b7ba0, roughness: 0.32, metalness: 0.68 });
+    const fasciaMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
     for (const sPos of [20, 65, this.length - 45]) {
       const fr = this.sampleAt(sPos);
       const ang = Math.atan2(fr.tangent.x, fr.tangent.z);
@@ -411,53 +425,52 @@ export class RaceCircuit {
           fr.pos.z + fr.right.z * side * (TRACK_FULL_HALF + 10.5)
         );
         gs.rotation.y = ang;
-        const base = new THREE.Mesh(new THREE.BoxGeometry(8, 6.5, 28), standMat);
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(8, 6.5, 28),
+          [standMat, standMat, standSideMat, standSideMat, standSideMat, standSideMat]
+        );
         base.position.y = 3.25;
-        const roof = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.45, 29), roofMat);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.45, 29), roofMat);
         roof.position.set(-side * 1.1, 7.6, 0);
         roof.rotation.z = side * 0.12;
-        gs.add(base, roof);
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 29.2), fasciaMat);
+        fascia.position.set(-side * 6.3, 6.9, 0);
+        gs.add(base, roof, fascia);
         this.root.add(gs);
       }
     }
 
-    // 7) Trackside Streetlamps, Palms, Corner Chevron Signs & City Skyline
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, metalness: 0.72, roughness: 0.45 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4aa });
+    // 7) Trackside Streetlamps, Palms, Corner Chevron Signs & City Skyline (shared materials/geometries!)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x363f4d, metalness: 0.80, roughness: 0.38 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0 });
     const lampGlowTex = createGlowTexture('rgba(255,214,140,0.92)', 'rgba(255,150,50,0)');
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x26593b, roughness: 0.85 });
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
-    const postGeo = new THREE.CylinderGeometry(0.11, 0.15, 7.4, 6);
-    const armGeo = new THREE.BoxGeometry(2.5, 0.12, 0.14);
-    const bulbGeo = new THREE.BoxGeometry(0.65, 0.1, 0.25);
-    const chevGeo = new THREE.BoxGeometry(0.18, 0.95, 2.2);
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1, 6);
-    const leafGeo = new THREE.BoxGeometry(0.42, 0.07, 2.6);
-    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xd9382e, roughness: 0.72 });
-    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.68 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.65, roughness: 0.35 });
-    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
+    const sharedLampHaloMat = new THREE.SpriteMaterial({
+      map: lampGlowTex, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    this.lampGlowMats.push(sharedLampHaloMat);
 
-    for (let i = 0; i < 3; i++) {
-      const tex = createBuildingTexture(i);
-      this.buildingMats.push(new THREE.MeshStandardMaterial({
-        map: tex,
-        emissive: 0x1a1410,
-        emissiveMap: tex,
-        emissiveIntensity: 0.75,
-        roughness: 0.35,
-        metalness: 0.65
-      }));
-    }
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4129, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x24623d, roughness: 0.78 });
+    const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x2f7042, roughness: 0.80 });
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
+    const postGeo = new THREE.CylinderGeometry(0.10, 0.15, 7.4, 6);
+    const armGeo = new THREE.BoxGeometry(2.5, 0.12, 0.14);
+    const bulbGeo = new THREE.BoxGeometry(0.68, 0.1, 0.26);
+    const chevGeo = new THREE.BoxGeometry(0.18, 0.95, 2.2);
+    const trunkGeo = new THREE.CylinderGeometry(0.13, 0.24, 1, 6);
+    const leafGeoA = new THREE.BoxGeometry(0.40, 0.05, 1.45);
+    const leafGeoB = new THREE.BoxGeometry(0.28, 0.04, 1.30);
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xd9382e, roughness: 0.68 });
+    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.62 });
+    this.archKit = createArchitectureKit();
 
     for (let i = 0; i < this.samples; i += 10) {
       const f = this.frames[i];
       const ang = Math.atan2(f.tangent.x, f.tangent.z);
       const k = this.curvatures[i];
 
-      // Alternate side streetlamps
+      // Alternate side streetlamps (shared halo material!)
       for (const side of (i % 20 === 0 ? [-1, 1] : [1])) {
         const px = f.pos.x + f.right.x * side * (TRACK_FULL_HALF + 1.0);
         const pz = f.pos.z + f.right.z * side * (TRACK_FULL_HALF + 1.0);
@@ -470,13 +483,9 @@ export class RaceCircuit {
         arm.position.set(-side * 1.15, 7.35, 0);
         const bulb = new THREE.Mesh(bulbGeo, bulbMat);
         bulb.position.set(-side * 2.1, 7.25, 0);
-        const haloMat = new THREE.SpriteMaterial({
-          map: lampGlowTex, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false
-        });
-        const halo = new THREE.Sprite(haloMat);
+        const halo = new THREE.Sprite(sharedLampHaloMat);
         halo.position.set(-side * 2.1, 7.1, 0);
-        halo.scale.set(4.2, 4.2, 1);
-        this.lampGlowMats.push(haloMat);
+        halo.scale.set(4.6, 4.6, 1);
         lamp.add(post, arm, bulb, halo);
         this.root.add(lamp);
       }
@@ -505,7 +514,7 @@ export class RaceCircuit {
         this.root.add(board);
       }
 
-      // Palm trees along circuit (shared geometries for fast mobile draw)
+      // Arched palm trees along circuit (shared geometries for fast mobile draw)
       if (i % 10 === 0 && Math.abs(i - 0) > 25) {
         for (const side of [-1, 1]) {
           if (Math.random() > 0.6) continue;
@@ -519,51 +528,38 @@ export class RaceCircuit {
           trunk.scale.set(1, h, 1);
           trunk.position.y = h * 0.5;
           tree.add(trunk);
+          const fm = Math.random() > 0.5 ? leafMat : leafAltMat;
           for (let fr = 0; fr < 6; fr++) {
-            const leaf = new THREE.Mesh(leafGeo, leafMat);
-            const ly = (fr / 6) * Math.PI * 2;
-            leaf.rotation.y = ly;
-            leaf.rotation.x = 0.35;
-            leaf.position.set(Math.sin(ly) * 1.1, h - 0.15, Math.cos(ly) * 1.1);
-            tree.add(leaf);
+            const pvt = new THREE.Group();
+            pvt.position.y = h;
+            pvt.rotation.y = (fr / 6) * Math.PI * 2;
+            const l1 = new THREE.Mesh(leafGeoA, fm);
+            l1.position.set(0, 0.16, 0.68);
+            l1.rotation.x = -0.22;
+            const l2 = new THREE.Mesh(leafGeoB, fm);
+            l2.position.set(0, -0.18, 1.88);
+            l2.rotation.x = 0.46;
+            pvt.add(l1, l2);
+            tree.add(pvt);
           }
           this.root.add(tree);
         }
       }
 
-      // Distant city mid-rise skyline blocks with setback crowns & rooftop beacons
+      // 6-style varied modern architectural city skyline framing the circuit!
       if (i % 30 === 0) {
         for (const side of [-1, 1]) {
           const distOut = TRACK_FULL_HALF + 28 + Math.random() * 32;
           const bx = f.pos.x + f.right.x * side * distOut;
           const bz = f.pos.z + f.right.z * side * distOut;
           const bw = 14 + Math.random() * 14;
-          const bh = 22 + Math.random() * 44;
+          const bh = 22 + Math.random() * 48;
           const bd = 14 + Math.random() * 14;
-          const mat = this.buildingMats[(i / 30 + (side > 0 ? 1 : 0)) % this.buildingMats.length];
-          const bGroup = new THREE.Group();
-          bGroup.position.set(bx, 0, bz);
+          const variant = (Math.floor(i / 30) * 2 + (side > 0 ? 1 : 0)) % 5;
+          const archStyle = (Math.floor(i / 30) + (side > 0 ? 3 : 0)) % 6;
+          const bGroup = this.archKit.buildBuilding(bw, bh, bd, variant, archStyle);
+          bGroup.position.set(bx, -0.1, bz);
           bGroup.rotation.y = ang;
-
-          const bldg = new THREE.Mesh(unitBoxGeo, mat);
-          bldg.scale.set(bw, bh, bd);
-          bldg.position.y = bh * 0.5 - 0.2;
-          bGroup.add(bldg);
-
-          if (bh > 30) {
-            const cw = bw * 0.65;
-            const ch = 3.2 + Math.random() * 2.8;
-            const cd = bd * 0.65;
-            const crown = new THREE.Mesh(unitBoxGeo, crownMat);
-            crown.scale.set(cw, ch, cd);
-            crown.position.y = bh + ch * 0.5 - 0.2;
-            bGroup.add(crown);
-
-            const beacon = new THREE.Mesh(unitBoxGeo, beaconMat);
-            beacon.scale.set(0.55, 0.55, 0.55);
-            beacon.position.y = bh + ch + 0.25;
-            bGroup.add(beacon);
-          }
           this.root.add(bGroup);
         }
       }
@@ -574,10 +570,10 @@ export class RaceCircuit {
     this.roadMat.color.setHex(cfg.roadTint);
     this.terrainMat.color.setHex(cfg.grassTint);
     for (const m of this.lampGlowMats) {
-      m.opacity = cfg.lampGlow ? 0.72 : 0.0;
+      m.opacity = cfg.lampGlow ? 0.78 : 0.0;
     }
-    for (const bm of this.buildingMats) {
-      bm.emissiveIntensity = cfg.buildingWindowAlpha;
+    if (this.archKit) {
+      this.archKit.setEnvironment(cfg);
     }
   }
 
