@@ -1,0 +1,587 @@
+import * as THREE from 'three';
+import { createRoadTextures, createBarrierTexture, createBuildingTexture, createTerrainTexture, createGlowTexture } from './textures.js';
+
+export const TRACK_ROAD_HALF = 8.4; // Wider 4-lane racing circuit (16.8m asphalt) for thrilling overtakes
+export const TRACK_SHOULDER = 1.6;
+export const TRACK_FULL_HALF = TRACK_ROAD_HALF + TRACK_SHOULDER; // 10.0m barrier edge
+export const TRACK_LANE_OFFSETS = [-5.6, -1.9, 1.9, 5.6];
+
+const UP_VEC = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Builds a real, continuous closed 3D highway racing circuit with sweeping corners,
+ * high-speed straights, S-curves, apex curbs, checkered Start/Finish gantry,
+ * starting grid slots, grandstands, palms, lit skyscrapers, and streetlamps.
+ */
+export class RaceCircuit {
+  constructor(scene) {
+    this.scene = scene;
+    this.root = new THREE.Group();
+    this.root.visible = false;
+    this.scene.add(this.root);
+
+    // Closed clockwise coastal-city circuit (~1,380m per lap)
+    // Start/Finish straight runs toward -Z along x = 0 so initial camera looks straight ahead
+    const controlPoints = [
+      new THREE.Vector3(0, 0, 80),
+      new THREE.Vector3(0, 0, -140),
+      new THREE.Vector3(8, 0, -290),
+      new THREE.Vector3(75, 0, -395),
+      new THREE.Vector3(210, 0, -415),
+      new THREE.Vector3(330, 0, -345),
+      new THREE.Vector3(370, 0, -210),
+      new THREE.Vector3(295, 0, -90),
+      new THREE.Vector3(315, 0, 65),
+      new THREE.Vector3(375, 0, 200),
+      new THREE.Vector3(300, 0, 325),
+      new THREE.Vector3(145, 0, 330),
+      new THREE.Vector3(35, 0, 255)
+    ];
+
+    this.curve = new THREE.CatmullRomCurve3(controlPoints, true, 'catmullrom', 0.45);
+    this.length = this.curve.getLength();
+    this.samples = 420;
+    this.frames = [];
+    this.curvatures = new Float32Array(this.samples);
+
+    this.precomputeFrames();
+    this.minimapPoints = this.computeMinimapPoints(96);
+    this.lampGlowMats = [];
+    this.buildingMats = [];
+
+    this.buildGeometry();
+  }
+
+  precomputeFrames() {
+    for (let i = 0; i < this.samples; i++) {
+      const u = i / this.samples;
+      const pos = this.curve.getPointAt(u);
+      const tangent = this.curve.getTangentAt(u).setY(0).normalize();
+      const right = new THREE.Vector3().crossVectors(tangent, UP_VEC).normalize();
+      this.frames.push({ pos, tangent, right, u });
+    }
+
+    // Signed curvature at each sample (positive = right turn, negative = left turn)
+    const stepLen = this.length / this.samples;
+    for (let i = 0; i < this.samples; i++) {
+      const prev = this.frames[(i - 2 + this.samples) % this.samples].tangent;
+      const next = this.frames[(i + 2) % this.samples].tangent;
+      const crossY = prev.z * next.x - prev.x * next.z; // sign for right/left turn
+      const dot = Math.max(-1, Math.min(1, prev.dot(next)));
+      const angle = Math.acos(dot);
+      this.curvatures[i] = (Math.sign(crossY) * angle) / (stepLen * 4);
+    }
+  }
+
+  wrapS(s) {
+    const m = s % this.length;
+    return m < 0 ? m + this.length : m;
+  }
+
+  /**
+   * Exact interpolated track frame at arc-length s (meters along lap).
+   * Zero per-call allocations when caller passes scratch vectors!
+   */
+  sampleAt(s, outPos = new THREE.Vector3(), outTan = new THREE.Vector3(), outRight = new THREE.Vector3()) {
+    const ws = this.wrapS(s);
+    const f = (ws / this.length) * this.samples;
+    const i0 = Math.floor(f) % this.samples;
+    const i1 = (i0 + 1) % this.samples;
+    const t = f - Math.floor(f);
+
+    const f0 = this.frames[i0];
+    const f1 = this.frames[i1];
+
+    outPos.lerpVectors(f0.pos, f1.pos, t);
+    outTan.lerpVectors(f0.tangent, f1.tangent, t).normalize();
+    outRight.crossVectors(outTan, UP_VEC).normalize();
+
+    return {
+      pos: outPos,
+      tangent: outTan,
+      right: outRight,
+      curvature: this.curvatures[i0] * (1 - t) + this.curvatures[i1] * t
+    };
+  }
+
+  /**
+   * Returns maximum absolute upcoming curvature between s and s + lookAheadM
+   * so AI racers realistically brake before corners and accelerate cleanly out.
+   */
+  getUpcomingCurvature(s, lookAheadM = 65) {
+    const startIdx = Math.floor((this.wrapS(s) / this.length) * this.samples);
+    const steps = Math.max(2, Math.floor((lookAheadM / this.length) * this.samples));
+    let maxK = 0;
+    for (let k = 0; k <= steps; k++) {
+      const idx = (startIdx + k) % this.samples;
+      const absK = Math.abs(this.curvatures[idx]);
+      if (absK > maxK) maxK = absK;
+    }
+    return maxK;
+  }
+
+  /**
+   * Returns normalized world XZ polygon points [0..1] for the HUD minimap.
+   */
+  computeMinimapPoints(count = 96) {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+      const p = this.curve.getPointAt(i / count);
+      pts.push({ x: p.x, z: p.z });
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.z < minZ) minZ = p.z;
+      if (p.z > maxZ) maxZ = p.z;
+    }
+    const span = Math.max(maxX - minX, maxZ - minZ) || 1;
+    const padX = (span - (maxX - minX)) * 0.5;
+    const padZ = (span - (maxZ - minZ)) * 0.5;
+    this.minimapBounds = { minX: minX - padX, minZ: minZ - padZ, span };
+    return pts.map((p) => ({
+      x: (p.x - this.minimapBounds.minX) / span,
+      y: (p.z - this.minimapBounds.minZ) / span
+    }));
+  }
+
+  toMinimapXY(worldPos) {
+    if (!this.minimapBounds) return { x: 0.5, y: 0.5 };
+    return {
+      x: (worldPos.x - this.minimapBounds.minX) / this.minimapBounds.span,
+      y: (worldPos.z - this.minimapBounds.minZ) / this.minimapBounds.span
+    };
+  }
+
+  createRibbonGeometry(halfWidthLeft, halfWidthRight, yOffset, uScale = 1, vRepeat = 48) {
+    const segs = this.samples;
+    const positions = new Float32Array((segs + 1) * 2 * 3);
+    const uvs = new Float32Array((segs + 1) * 2 * 2);
+    const indices = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const f = this.frames[i % segs];
+      const lx = f.pos.x + f.right.x * halfWidthLeft;
+      const lz = f.pos.z + f.right.z * halfWidthLeft;
+      const rx = f.pos.x + f.right.x * halfWidthRight;
+      const rz = f.pos.z + f.right.z * halfWidthRight;
+
+      const vIdx = i * 6;
+      positions[vIdx] = lx;
+      positions[vIdx + 1] = yOffset;
+      positions[vIdx + 2] = lz;
+      positions[vIdx + 3] = rx;
+      positions[vIdx + 4] = yOffset;
+      positions[vIdx + 5] = rz;
+
+      const uvIdx = i * 4;
+      const v = (i / segs) * vRepeat;
+      uvs[uvIdx] = 0;
+      uvs[uvIdx + 1] = v;
+      uvs[uvIdx + 2] = uScale;
+      uvs[uvIdx + 3] = v;
+
+      if (i < segs) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  createVerticalWallGeometry(offsetRight, height, vRepeat = 80) {
+    const segs = this.samples;
+    const positions = new Float32Array((segs + 1) * 2 * 3);
+    const uvs = new Float32Array((segs + 1) * 2 * 2);
+    const indices = [];
+
+    for (let i = 0; i <= segs; i++) {
+      const f = this.frames[i % segs];
+      const wx = f.pos.x + f.right.x * offsetRight;
+      const wz = f.pos.z + f.right.z * offsetRight;
+
+      const vIdx = i * 6;
+      positions[vIdx] = wx;
+      positions[vIdx + 1] = 0;
+      positions[vIdx + 2] = wz;
+      positions[vIdx + 3] = wx;
+      positions[vIdx + 4] = height;
+      positions[vIdx + 5] = wz;
+
+      const uvIdx = i * 4;
+      const u = (i / segs) * vRepeat;
+      uvs[uvIdx] = u;
+      uvs[uvIdx + 1] = 0;
+      uvs[uvIdx + 2] = u;
+      uvs[uvIdx + 3] = 1;
+
+      if (i < segs) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        if (offsetRight > 0) {
+          indices.push(a, b, c, b, d, c);
+        } else {
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  createCheckerTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const sq = 32;
+    for (let y = 0; y < 128; y += sq) {
+      for (let x = 0; x < 512; x += sq) {
+        ctx.fillStyle = ((x / sq + y / sq) % 2 === 0) ? '#f4f7fa' : '#0b0e14';
+        ctx.fillRect(x, y, sq, sq);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  createBannerTexture() {
+    const c = document.createElement('canvas');
+    c.width = 768;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#08101c';
+    ctx.fillRect(0, 0, 768, 128);
+    // Checkered flanks
+    for (let side of [0, 688]) {
+      for (let y = 0; y < 128; y += 20) {
+        for (let x = 0; x < 80; x += 20) {
+          ctx.fillStyle = ((x / 20 + y / 20) % 2 === 0) ? '#f4f7fa' : '#0b0e14';
+          ctx.fillRect(side + x, y, 20, 20);
+        }
+      }
+    }
+    ctx.fillStyle = '#00e5ff';
+    ctx.fillRect(88, 14, 592, 6);
+    ctx.fillRect(88, 108, 592, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('START  /  FINISH', 384, 65);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  buildGeometry() {
+    // 1) Wide surrounding textured terrain plane
+    const terrainTex = createTerrainTexture();
+    terrainTex.repeat.set(42, 42);
+    const terrainMat = new THREE.MeshStandardMaterial({
+      map: terrainTex,
+      color: 0x454e54,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const terrain = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), terrainMat);
+    terrain.rotation.x = -Math.PI / 2;
+    terrain.position.set(185, -0.08, -30);
+    terrain.receiveShadow = true;
+    this.terrainMat = terrainMat;
+    this.root.add(terrain);
+
+    // 2) Curved 4-lane asphalt deck with bump & roughness PBR maps
+    const roadTex = createRoadTextures(false);
+    roadTex.colorMap.repeat.set(1, 1);
+    roadTex.roughMap.repeat.set(1, 1);
+    roadTex.bumpMap.repeat.set(1, 1);
+    this.roadMat = new THREE.MeshStandardMaterial({
+      map: roadTex.colorMap,
+      roughnessMap: roadTex.roughMap,
+      bumpMap: roadTex.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.68,
+      metalness: 0.12,
+      envMapIntensity: 1.25,
+      color: 0x9ea3b0,
+      side: THREE.DoubleSide
+    });
+    const roadMesh = new THREE.Mesh(
+      this.createRibbonGeometry(-TRACK_FULL_HALF, TRACK_FULL_HALF, 0.0, 1, 72),
+      this.roadMat
+    );
+    roadMesh.receiveShadow = true;
+    this.root.add(roadMesh);
+
+    // 3) Outer Jersey barriers (left & right walls)
+    const barrierTex = createBarrierTexture();
+    barrierTex.repeat.set(1, 1);
+    const barrierMat = new THREE.MeshStandardMaterial({
+      map: barrierTex,
+      roughness: 0.78,
+      side: THREE.DoubleSide
+    });
+    const leftWall = new THREE.Mesh(this.createVerticalWallGeometry(-TRACK_FULL_HALF - 0.1, 1.15, 76), barrierMat);
+    const rightWall = new THREE.Mesh(this.createVerticalWallGeometry(TRACK_FULL_HALF + 0.1, 1.15, 76), barrierMat);
+    this.root.add(leftWall, rightWall);
+
+    // 4) Checkered Start / Finish Line painted on track + Overhead Arch Gantry at s = 0
+    const f0 = this.frames[0];
+    const angle0 = Math.atan2(f0.tangent.x, f0.tangent.z);
+
+    const sfGroup = new THREE.Group();
+    sfGroup.position.copy(f0.pos);
+    sfGroup.rotation.y = angle0;
+
+    const lineMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(TRACK_ROAD_HALF * 2, 2.8),
+      new THREE.MeshBasicMaterial({ map: this.createCheckerTexture(), polygonOffset: true, polygonOffsetFactor: -1 })
+    );
+    lineMesh.rotation.x = -Math.PI / 2;
+    lineMesh.position.y = 0.03;
+    sfGroup.add(lineMesh);
+
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x2a3342, metalness: 0.78, roughness: 0.35 });
+    const span = TRACK_FULL_HALF * 2 + 2.0;
+    for (const side of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.85, 8.6, 1.1), pillarMat);
+      p.position.set(side * span * 0.5, 4.3, 0);
+      sfGroup.add(p);
+    }
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(span + 0.8, 2.35, 0.55),
+      new THREE.MeshBasicMaterial({ map: this.createBannerTexture() })
+    );
+    banner.position.set(0, 8.0, 0);
+    sfGroup.add(banner);
+    this.root.add(sfGroup);
+
+    // 5) Starting Grid Boxes behind the finish line (for 8 cars!)
+    const gridMat = new THREE.MeshBasicMaterial({ color: 0xf4f7fa, opacity: 0.65, transparent: true });
+    for (let slot = 0; slot < 8; slot++) {
+      const row = Math.floor(slot / 2);
+      const col = slot % 2;
+      const gs = this.length - (7.5 + row * 8.2);
+      const gd = col === 0 ? -3.4 : 3.4;
+      const frame = this.sampleAt(gs);
+      const gAng = Math.atan2(frame.tangent.x, frame.tangent.z);
+      const bx = frame.pos.x + frame.right.x * gd;
+      const bz = frame.pos.z + frame.right.z * gd;
+      const box = new THREE.Group();
+      box.position.set(bx, 0.025, bz);
+      box.rotation.y = gAng;
+      const frontBar = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.25).rotateX(-Math.PI / 2), gridMat);
+      frontBar.position.z = 2.4;
+      const lBar = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.2).rotateX(-Math.PI / 2), gridMat);
+      lBar.position.set(-1.35, 0, 1.3);
+      const rBar = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.2).rotateX(-Math.PI / 2), gridMat);
+      rBar.position.set(1.35, 0, 1.3);
+      box.add(frontBar, lBar, rBar);
+      this.root.add(box);
+    }
+
+    // 6) Roadside Grandstands flanking Start/Finish straight
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x1c2534, roughness: 0.65, metalness: 0.35 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x00a8cc, roughness: 0.35, metalness: 0.6 });
+    for (const sPos of [20, 65, this.length - 45]) {
+      const fr = this.sampleAt(sPos);
+      const ang = Math.atan2(fr.tangent.x, fr.tangent.z);
+      for (const side of [-1, 1]) {
+        const gs = new THREE.Group();
+        gs.position.set(
+          fr.pos.x + fr.right.x * side * (TRACK_FULL_HALF + 10.5),
+          0,
+          fr.pos.z + fr.right.z * side * (TRACK_FULL_HALF + 10.5)
+        );
+        gs.rotation.y = ang;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(8, 6.5, 28), standMat);
+        base.position.y = 3.25;
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.45, 29), roofMat);
+        roof.position.set(-side * 1.1, 7.6, 0);
+        roof.rotation.z = side * 0.12;
+        gs.add(base, roof);
+        this.root.add(gs);
+      }
+    }
+
+    // 7) Trackside Streetlamps, Palms, Corner Chevron Signs & City Skyline
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, metalness: 0.72, roughness: 0.45 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4aa });
+    const lampGlowTex = createGlowTexture('rgba(255,214,140,0.92)', 'rgba(255,150,50,0)');
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x26593b, roughness: 0.85 });
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
+    const postGeo = new THREE.CylinderGeometry(0.11, 0.15, 7.4, 6);
+    const armGeo = new THREE.BoxGeometry(2.5, 0.12, 0.14);
+    const bulbGeo = new THREE.BoxGeometry(0.65, 0.1, 0.25);
+    const chevGeo = new THREE.BoxGeometry(0.18, 0.95, 2.2);
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1, 6);
+    const leafGeo = new THREE.BoxGeometry(0.42, 0.07, 2.6);
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xd9382e, roughness: 0.72 });
+    const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.68 });
+    const crownMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.65, roughness: 0.35 });
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
+
+    for (let i = 0; i < 3; i++) {
+      const tex = createBuildingTexture(i);
+      this.buildingMats.push(new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: 0x1a1410,
+        emissiveMap: tex,
+        emissiveIntensity: 0.75,
+        roughness: 0.35,
+        metalness: 0.65
+      }));
+    }
+
+    for (let i = 0; i < this.samples; i += 10) {
+      const f = this.frames[i];
+      const ang = Math.atan2(f.tangent.x, f.tangent.z);
+      const k = this.curvatures[i];
+
+      // Alternate side streetlamps
+      for (const side of (i % 20 === 0 ? [-1, 1] : [1])) {
+        const px = f.pos.x + f.right.x * side * (TRACK_FULL_HALF + 1.0);
+        const pz = f.pos.z + f.right.z * side * (TRACK_FULL_HALF + 1.0);
+        const lamp = new THREE.Group();
+        lamp.position.set(px, 0, pz);
+        lamp.rotation.y = ang;
+        const post = new THREE.Mesh(postGeo, poleMat);
+        post.position.y = 3.7;
+        const arm = new THREE.Mesh(armGeo, poleMat);
+        arm.position.set(-side * 1.15, 7.35, 0);
+        const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+        bulb.position.set(-side * 2.1, 7.25, 0);
+        const haloMat = new THREE.SpriteMaterial({
+          map: lampGlowTex, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.set(-side * 2.1, 7.1, 0);
+        halo.scale.set(4.2, 4.2, 1);
+        this.lampGlowMats.push(haloMat);
+        lamp.add(post, arm, bulb, halo);
+        this.root.add(lamp);
+      }
+
+      // Sleek low-profile red/white apex rumble curbs tucked cleanly along shoulder edge
+      if (Math.abs(k) > 0.0042) {
+        const innerSide = k > 0 ? 1 : -1;
+        for (let sub = 0; sub < 4; sub++) {
+          const cf = this.frames[(i + sub * 2) % this.samples];
+          const cx = cf.pos.x + cf.right.x * innerSide * (TRACK_ROAD_HALF + 0.38);
+          const cz = cf.pos.z + cf.right.z * innerSide * (TRACK_ROAD_HALF + 0.38);
+          const curb = new THREE.Mesh(unitBoxGeo, sub % 2 === 0 ? curbRedMat : curbWhiteMat);
+          curb.scale.set(0.55, 0.05, 3.2);
+          curb.position.set(cx, 0.02, cz);
+          curb.rotation.y = Math.atan2(cf.tangent.x, cf.tangent.z);
+          this.root.add(curb);
+        }
+      }
+      if (Math.abs(k) > 0.0055) {
+        const outerSide = k > 0 ? -1 : 1;
+        const bx = f.pos.x + f.right.x * outerSide * (TRACK_FULL_HALF + 0.65);
+        const bz = f.pos.z + f.right.z * outerSide * (TRACK_FULL_HALF + 0.65);
+        const board = new THREE.Mesh(chevGeo, chevMat);
+        board.position.set(bx, 1.85, bz);
+        board.rotation.y = ang;
+        this.root.add(board);
+      }
+
+      // Palm trees along circuit (shared geometries for fast mobile draw)
+      if (i % 10 === 0 && Math.abs(i - 0) > 25) {
+        for (const side of [-1, 1]) {
+          if (Math.random() > 0.6) continue;
+          const distOut = TRACK_FULL_HALF + 5.5 + Math.random() * 5.0;
+          const tx = f.pos.x + f.right.x * side * distOut;
+          const tz = f.pos.z + f.right.z * side * distOut;
+          const tree = new THREE.Group();
+          tree.position.set(tx, 0, tz);
+          const h = 6 + Math.random() * 2.8;
+          const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+          trunk.scale.set(1, h, 1);
+          trunk.position.y = h * 0.5;
+          tree.add(trunk);
+          for (let fr = 0; fr < 6; fr++) {
+            const leaf = new THREE.Mesh(leafGeo, leafMat);
+            const ly = (fr / 6) * Math.PI * 2;
+            leaf.rotation.y = ly;
+            leaf.rotation.x = 0.35;
+            leaf.position.set(Math.sin(ly) * 1.1, h - 0.15, Math.cos(ly) * 1.1);
+            tree.add(leaf);
+          }
+          this.root.add(tree);
+        }
+      }
+
+      // Distant city mid-rise skyline blocks with setback crowns & rooftop beacons
+      if (i % 30 === 0) {
+        for (const side of [-1, 1]) {
+          const distOut = TRACK_FULL_HALF + 28 + Math.random() * 32;
+          const bx = f.pos.x + f.right.x * side * distOut;
+          const bz = f.pos.z + f.right.z * side * distOut;
+          const bw = 14 + Math.random() * 14;
+          const bh = 22 + Math.random() * 44;
+          const bd = 14 + Math.random() * 14;
+          const mat = this.buildingMats[(i / 30 + (side > 0 ? 1 : 0)) % this.buildingMats.length];
+          const bGroup = new THREE.Group();
+          bGroup.position.set(bx, 0, bz);
+          bGroup.rotation.y = ang;
+
+          const bldg = new THREE.Mesh(unitBoxGeo, mat);
+          bldg.scale.set(bw, bh, bd);
+          bldg.position.y = bh * 0.5 - 0.2;
+          bGroup.add(bldg);
+
+          if (bh > 30) {
+            const cw = bw * 0.65;
+            const ch = 3.2 + Math.random() * 2.8;
+            const cd = bd * 0.65;
+            const crown = new THREE.Mesh(unitBoxGeo, crownMat);
+            crown.scale.set(cw, ch, cd);
+            crown.position.y = bh + ch * 0.5 - 0.2;
+            bGroup.add(crown);
+
+            const beacon = new THREE.Mesh(unitBoxGeo, beaconMat);
+            beacon.scale.set(0.55, 0.55, 0.55);
+            beacon.position.y = bh + ch + 0.25;
+            bGroup.add(beacon);
+          }
+          this.root.add(bGroup);
+        }
+      }
+    }
+  }
+
+  setEnvironment(cfg) {
+    this.roadMat.color.setHex(cfg.roadTint);
+    this.terrainMat.color.setHex(cfg.grassTint);
+    for (const m of this.lampGlowMats) {
+      m.opacity = cfg.lampGlow ? 0.72 : 0.0;
+    }
+    for (const bm of this.buildingMats) {
+      bm.emissiveIntensity = cfg.buildingWindowAlpha;
+    }
+  }
+
+  setVisible(visible) {
+    this.root.visible = visible;
+  }
+}

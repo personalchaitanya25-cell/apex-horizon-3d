@@ -1,0 +1,1145 @@
+import {
+  CARS,
+  PAINT_SWATCHES,
+  DAILY_REWARDS,
+  RACE_DIFFICULTIES,
+  RACE_POSITION_REWARDS,
+  UPGRADE_MAX_LEVEL,
+  getUpgradeCost,
+  getEffectiveCarStats,
+  getCarById,
+  loadSave,
+  persistSave,
+  getDefaultSave,
+  getTodayKey
+} from './game/data.js';
+import { SoundEngine } from './game/audio.js';
+import { GameEngine } from './game/engine.js';
+import { ROAD_SEGMENTS, BAY_WATER, PARK_RECT, toWorldMinimap } from './game/openWorldMap.js';
+
+// ================= STATE =================
+let save = loadSave();
+let garageCarId = save.selectedCarId;
+let calloutTimer = null;
+let countdownHideTimer = null;
+let rotateHintDismissed = false;
+let lastRunMode = 'endless'; // 'endless' | 'race' | 'openworld'
+let minimapTrackPath = '';
+let owMinimapStatic = '';
+
+const sound = new SoundEngine();
+
+// ================= DOM HELPERS =================
+const $ = (id) => document.getElementById(id);
+
+const screens = {
+  menu: $('screen-menu'),
+  garage: $('screen-garage'),
+  hud: $('screen-hud')
+};
+
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, el]) => {
+    el.classList.toggle('active', k === name);
+  });
+  updateRotateHint();
+}
+
+function fmtNum(n) {
+  return Math.floor(n).toLocaleString('en-US');
+}
+
+function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+function fmtRaceTime(ms, decimals = 1) {
+  const totalSec = Math.max(0, ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const secStr = secs.toFixed(decimals).padStart(decimals > 0 ? 3 + decimals : 2, '0');
+  return `${String(mins).padStart(2, '0')}:${secStr}`;
+}
+
+// ================= SPEED LINES SVG =================
+function buildSpeedLines() {
+  const svg = $('speed-lines');
+  const cx = 600;
+  const cy = 350;
+  let markup = '';
+  for (let i = 0; i < 32; i++) {
+    const angle = (i / 32) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
+    const r1 = 360 + Math.random() * 140;
+    const r2 = 680 + Math.random() * 140;
+    const x1 = cx + Math.cos(angle) * r1;
+    const y1 = cy + Math.sin(angle) * r1 * 0.68;
+    const x2 = cx + Math.cos(angle) * r2;
+    const y2 = cy + Math.sin(angle) * r2 * 0.68;
+    const sw = 1.2 + Math.random() * 2.2;
+    const color = i % 3 === 0 ? '#00e5ff' : '#ffffff';
+    markup += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${sw.toFixed(1)}" stroke-opacity="0.55" stroke-linecap="round"/>`;
+  }
+  svg.innerHTML = markup;
+}
+buildSpeedLines();
+
+// ================= ENGINE =================
+const engine = new GameEngine($('game-canvas'), sound, {
+  getSave: () => save,
+  onHud: updateHud,
+  onRaceHud: updateRaceHud,
+  onRaceCountdown: handleRaceCountdown,
+  onRaceFinish: handleRaceFinish,
+  onOpenWorldHud: updateOpenWorldHud,
+  onOpenWorldCoin: handleOpenWorldCoin,
+  onEvent: handleGameEvent,
+  onGameOver: handleGameOver
+});
+
+// ================= HUD UPDATE =================
+const SPEEDO_CIRCUMFERENCE = 245;
+
+function updateSpeedoAndEffects(data) {
+  const absSpeed = Math.abs(data.speedKmh);
+  const isRev = data.gear === 'R' || data.speedKmh < -1;
+  $('hud-speed').textContent = absSpeed;
+  const gearEl = $('hud-gear');
+  gearEl.textContent = isRev ? 'R' : `G${data.gear}`;
+  gearEl.classList.toggle('is-reverse', isRev);
+
+  const speedPct = Math.min(1, absSpeed / (data.maxSpeedKmh * 1.18));
+  $('speedo-arc').style.strokeDashoffset = (SPEEDO_CIRCUMFERENCE * (1 - speedPct)).toFixed(1);
+
+  const nitroEl = $('hud-nitro-fill');
+  nitroEl.style.width = `${data.nitro.toFixed(1)}%`;
+  $('ctrl-nitro').classList.toggle('empty', data.nitro < 5);
+
+  const speedOverlay = $('speed-overlay');
+  const speedVig = $('speed-vignette');
+  if (data.isNitro) {
+    speedOverlay.style.opacity = '0.92';
+    speedVig.style.opacity = '0.95';
+  } else if (absSpeed > 175 && !isRev) {
+    const f = Math.min(0.65, (absSpeed - 175) / 140);
+    speedOverlay.style.opacity = f.toFixed(2);
+    speedVig.style.opacity = (f * 0.4).toFixed(2);
+  } else {
+    speedOverlay.style.opacity = '0';
+    speedVig.style.opacity = '0';
+  }
+}
+
+function updateHud(data) {
+  $('hud-score').textContent = fmtNum(data.score);
+  $('hud-dist').textContent = data.distanceM >= 1000
+    ? `${(data.distanceM / 1000).toFixed(2)} km`
+    : `${data.distanceM} m`;
+  $('hud-coins').textContent = fmtNum(data.runCoins);
+
+  const comboEl = $('hud-combo');
+  if (data.combo > 1) {
+    comboEl.textContent = `x${data.combo}`;
+    comboEl.classList.remove('hidden');
+  } else {
+    comboEl.classList.add('hidden');
+  }
+  updateSpeedoAndEffects(data);
+}
+
+function ensureMinimapPath() {
+  if (minimapTrackPath) return;
+  const pts = engine.race.getMinimapPoints();
+  minimapTrackPath = pts.map((p, i) =>
+    `${i === 0 ? 'M' : 'L'} ${(8 + p.x * 84).toFixed(1)} ${(8 + p.y * 84).toFixed(1)}`
+  ).join(' ') + ' Z';
+}
+
+function updateRaceHud(data) {
+  $('hud-pos').textContent = ordinal(data.position);
+  $('hud-pos-total').textContent = `/${data.totalRacers}`;
+  $('hud-lap').textContent = `${data.lap}/${data.totalLaps}`;
+  $('hud-race-time').textContent = fmtRaceTime(data.raceTimeMs, 1);
+  $('hud-combo').classList.add('hidden');
+
+  updateSpeedoAndEffects(data);
+
+  // Floating AI opponent nameplates
+  const npLayer = $('ai-nameplates');
+  let html = '';
+  for (const np of data.nameplates) {
+    html += `<div class="ai-tag" style="left:${np.x}px;top:${np.y}px"><span class="ai-pos">P${np.pos}</span>${np.name}</div>`;
+  }
+  npLayer.innerHTML = html;
+
+  // Compact SVG circuit minimap
+  ensureMinimapPath();
+  let dots = '';
+  for (const d of data.minimapDots) {
+    const cx = (8 + d.x * 84).toFixed(1);
+    const cy = (8 + d.y * 84).toFixed(1);
+    if (d.isPlayer) {
+      dots += `<circle cx="${cx}" cy="${cy}" r="4.8" fill="#00e5ff" stroke="#ffffff" stroke-width="1.4"/>`;
+    } else {
+      dots += `<circle cx="${cx}" cy="${cy}" r="3.1" fill="#ffb300" opacity="0.9"/>`;
+    }
+  }
+  $('minimap-svg').innerHTML = `<path d="${minimapTrackPath}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4.5" stroke-linejoin="round"/>${dots}`;
+}
+
+function ensureOpenWorldMinimap() {
+  if (owMinimapStatic) return;
+  // Water bay rectangle
+  const w0 = toWorldMinimap(BAY_WATER.minX, -195);
+  const w1 = toWorldMinimap(BAY_WATER.maxX, 195);
+  // Central park rectangle
+  const p0 = toWorldMinimap(PARK_RECT.minX, PARK_RECT.minZ);
+  const p1 = toWorldMinimap(PARK_RECT.maxX, PARK_RECT.maxZ);
+  let markup = `<rect x="${w0.x.toFixed(1)}" y="${w0.y.toFixed(1)}" width="${(w1.x - w0.x).toFixed(1)}" height="${(w1.y - w0.y).toFixed(1)}" fill="rgba(16,138,184,0.45)"/>`;
+  markup += `<rect x="${p0.x.toFixed(1)}" y="${p0.y.toFixed(1)}" width="${(p1.x - p0.x).toFixed(1)}" height="${(p1.y - p0.y).toFixed(1)}" rx="2" fill="rgba(38,130,78,0.55)"/>`;
+  for (const seg of ROAD_SEGMENTS) {
+    const a = toWorldMinimap(seg.x1, seg.z1);
+    const b = toWorldMinimap(seg.x2, seg.z2);
+    const stroke = seg.kind === 'bridge' ? '#c8d6e5' : (seg.kind === 'highway' ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.34)');
+    const sw = seg.kind === 'highway' ? 3.8 : 3.0;
+    markup += `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  }
+  owMinimapStatic = markup;
+}
+
+function updateOpenWorldHud(data) {
+  $('hud-ow-zone').textContent = data.zone;
+  $('hud-ow-coins').textContent = fmtNum(data.coins);
+  const mPill = $('hud-ow-mission');
+  const mBtn = $('btn-ow-sprint');
+  if (data.missionActive) {
+    mPill.classList.remove('hidden');
+    $('hud-ow-m-lbl').textContent = `CP ${data.missionIdx}/${data.missionTotal}`;
+    $('hud-ow-m-val').textContent = fmtRaceTime(data.missionTimeMs, 1);
+    mBtn.textContent = 'STOP';
+    mBtn.classList.add('active');
+  } else {
+    mPill.classList.add('hidden');
+    mBtn.textContent = 'SPRINT';
+    mBtn.classList.remove('active');
+  }
+  updateSpeedoAndEffects(data);
+
+  ensureOpenWorldMinimap();
+  let dots = '';
+  for (const td of data.trafficDots) {
+    dots += `<circle cx="${td.x.toFixed(1)}" cy="${td.y.toFixed(1)}" r="1.7" fill="#ffb300" opacity="0.82"/>`;
+  }
+  // Glowing checkpoint beacon marker
+  const cpColor = data.checkpointDot.active ? '#10d884' : '#00e5ff';
+  dots += `<circle cx="${data.checkpointDot.x.toFixed(1)}" cy="${data.checkpointDot.y.toFixed(1)}" r="3.4" fill="none" stroke="${cpColor}" stroke-width="1.6"/>`;
+  // Directional player arrow
+  const px = data.playerDot.x.toFixed(1);
+  const py = data.playerDot.y.toFixed(1);
+  dots += `<g transform="translate(${px},${py}) rotate(${data.playerDot.headingDeg.toFixed(1)})"><polygon points="0,-5 3.6,4 0,2 -3.6,4" fill="#00e5ff" stroke="#fff" stroke-width="0.9"/></g>`;
+  $('minimap-svg').innerHTML = owMinimapStatic + dots;
+}
+
+function handleOpenWorldCoin(amount) {
+  save.coins += amount;
+  persistSave(save);
+  $('menu-coins').textContent = fmtNum(save.coins);
+}
+
+function handleRaceCountdown({ text, phase }) {
+  const el = $('race-countdown');
+  el.textContent = text;
+  el.classList.toggle('go', phase === 'go');
+  el.classList.remove('hidden');
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+  clearTimeout(countdownHideTimer);
+  if (phase === 'go') {
+    countdownHideTimer = setTimeout(() => el.classList.add('hidden'), 750);
+  }
+}
+
+function handleRaceFinish(res) {
+  save.coins += res.coinsEarned;
+  save.racesCompleted = (save.racesCompleted || 0) + 1;
+  if (res.position === 1) save.raceWins = (save.raceWins || 0) + 1;
+  persistSave(save);
+
+  $('ai-nameplates').innerHTML = '';
+  $('race-countdown').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+
+  $('lb-kicker').textContent = `${res.laps}-LAP RACE • ${res.difficultyLabel}`;
+  $('lb-title').textContent = res.position === 1 ? '1ST PLACE VICTORY!' : `FINISHED ${ordinal(res.position).toUpperCase()}`;
+  $('lb-total-time').textContent = fmtRaceTime(res.raceTimeMs, 2);
+  $('lb-best-lap').textContent = fmtRaceTime(res.bestLapMs, 2);
+  $('lb-coins').textContent = `+${fmtNum(res.coinsEarned)}`;
+
+  const tbl = $('lb-table');
+  tbl.innerHTML = res.standings.map((r) => {
+    const gap = r.position === 1 ? fmtRaceTime(r.finishTimeMs, 2) : `+${(r.gapMs / 1000).toFixed(2)}s`;
+    return `
+      <div class="lb-row ${r.isPlayer ? 'is-player' : ''}">
+        <span class="lb-pos">${ordinal(r.position)}</span>
+        <span class="lb-name">${r.name} <small>${r.tag}</small></span>
+        <span class="lb-car">${r.carName}</span>
+        <span class="lb-time">${gap}</span>
+      </div>
+    `;
+  }).join('');
+
+  $('modal-leaderboard').classList.remove('hidden');
+  refreshMenuMeta();
+}
+
+function handleGameEvent(evt) {
+  if (evt.type === 'nearMiss' || evt.type === 'raceCallout') {
+    const el = $('hud-callout');
+    $('hud-callout-text').textContent = evt.label;
+    $('hud-callout-pts').textContent = evt.points ? `+${evt.points}` : '';
+    el.classList.remove('hidden');
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+    clearTimeout(calloutTimer);
+    calloutTimer = setTimeout(() => el.classList.add('hidden'), 1150);
+  }
+}
+
+function handleGameOver(stats) {
+  const prevBest = save.bestScore || 0;
+  const isNewBest = stats.score > prevBest;
+  if (isNewBest) save.bestScore = stats.score;
+  if (stats.distanceM > (save.bestDistance || 0)) save.bestDistance = stats.distanceM;
+  save.coins += stats.totalCoins;
+  save.totalRuns = (save.totalRuns || 0) + 1;
+  save.totalNearMisses = (save.totalNearMisses || 0) + stats.nearMisses;
+  persistSave(save);
+
+  $('go-new-best').classList.toggle('hidden', !isNewBest);
+  $('go-score').textContent = fmtNum(stats.score);
+  $('go-dist').textContent = `${(stats.distanceM / 1000).toFixed(2)} km`;
+  $('go-speed').textContent = `${stats.topSpeedKmh} km/h`;
+  $('go-misses').textContent = stats.nearMisses;
+  $('go-coins-run').textContent = `+${fmtNum(stats.runCoins)}`;
+  $('go-coins-dist').textContent = `+${fmtNum(stats.distBonus)}`;
+  $('go-coins-total').textContent = `+${fmtNum(stats.totalCoins)}`;
+
+  $('speed-overlay').style.opacity = '0';
+  $('modal-gameover').classList.remove('hidden');
+  refreshMenuMeta();
+}
+
+// ================= MENU & META =================
+function isDailyAvailable() {
+  return save.daily.lastClaimDay !== getTodayKey();
+}
+
+function refreshMenuMeta() {
+  const car = getCarById(save.selectedCarId);
+  $('menu-coins').textContent = fmtNum(save.coins);
+  $('garage-coins').textContent = fmtNum(save.coins);
+  $('menu-best-score').textContent = fmtNum(save.bestScore || 0);
+  $('menu-car-tag').textContent = `${car.name.toUpperCase()} • ${car.classLabel}`;
+  $('reward-badge').classList.toggle('hidden', !isDailyAvailable());
+
+  const isDay = save.settings.environment === 'day';
+  $('env-icon').textContent = isDay ? '☀️' : '🌅';
+  $('env-label').textContent = isDay ? 'DAY' : 'SUNSET';
+
+  $('btn-mode-oneway').classList.toggle('active', save.mode === 'oneway');
+  $('btn-mode-twoway').classList.toggle('active', save.mode === 'twoway');
+  $('btn-mode-race').classList.toggle('active', save.mode === 'race');
+  $('btn-mode-openworld').classList.toggle('active', save.mode === 'openworld');
+}
+
+function updateRotateHint() {
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const isMobileLike = window.innerWidth < 820;
+  const show = isPortrait && isMobileLike && screens.menu.classList.contains('active') && !rotateHintDismissed;
+  $('rotate-hint').classList.toggle('hidden', !show);
+}
+
+window.addEventListener('resize', updateRotateHint);
+$('btn-dismiss-rotate').addEventListener('click', () => {
+  rotateHintDismissed = true;
+  updateRotateHint();
+});
+
+// ================= GARAGE =================
+function renderGarage() {
+  const car = getCarById(garageCarId);
+  const owned = save.unlockedCars.includes(car.id);
+  const equipped = save.selectedCarId === car.id;
+  const upgrades = save.upgrades[car.id] || {};
+  const stats = getEffectiveCarStats(car, upgrades);
+  const paintId = save.paints[car.id] || car.defaultPaint;
+
+  $('garage-coins').textContent = fmtNum(save.coins);
+  $('garage-car-class').textContent = car.classLabel;
+  $('garage-car-name').textContent = car.name;
+  $('garage-car-desc').textContent = car.desc;
+
+  const badge = $('garage-owned-badge');
+  if (equipped) {
+    badge.textContent = 'EQUIPPED';
+    badge.classList.remove('locked');
+  } else if (owned) {
+    badge.textContent = 'OWNED';
+    badge.classList.remove('locked');
+  } else {
+    badge.textContent = `LOCKED`;
+    badge.classList.add('locked');
+  }
+
+  // Stats + real upgrade buttons
+  const statDefs = [
+    { key: 'speed',    label: 'TOP SPEED',    value: `${stats.topSpeed} KM/H`, pct: stats.ratings.speed },
+    { key: 'accel',    label: 'ACCELERATION', value: `${stats.ratings.accel}`,  pct: stats.ratings.accel },
+    { key: 'handling', label: 'HANDLING',     value: `${stats.ratings.handling}`, pct: stats.ratings.handling },
+    { key: 'nitro',    label: 'NITRO POWER',  value: `${stats.ratings.nitro}`,  pct: stats.ratings.nitro }
+  ];
+
+  const statsList = $('garage-stats-list');
+  statsList.innerHTML = '';
+  for (const s of statDefs) {
+    const lvl = upgrades[s.key] || 0;
+    const cost = getUpgradeCost(s.key, lvl);
+    const isMax = lvl >= UPGRADE_MAX_LEVEL;
+    const canAfford = owned && !isMax && save.coins >= cost;
+
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+    row.innerHTML = `
+      <div class="stat-meta"><span>${s.label} <small>L${lvl}/${UPGRADE_MAX_LEVEL}</small></span><strong>${s.value}</strong></div>
+      <button class="upg-btn" ${canAfford ? '' : 'disabled'}>${isMax ? 'MAX' : `+ ${fmtNum(cost)}`}</button>
+      <div class="stat-bar"><div class="stat-fill" style="width:${s.pct}%"></div></div>
+    `;
+    const btn = row.querySelector('.upg-btn');
+    btn.addEventListener('click', () => {
+      sound.unlock();
+      if (!owned || isMax || save.coins < cost) return;
+      save.coins -= cost;
+      if (!save.upgrades[car.id]) save.upgrades[car.id] = {};
+      save.upgrades[car.id][s.key] = lvl + 1;
+      persistSave(save);
+      sound.playCoin(lvl + 2);
+      if (car.id === save.selectedCarId) engine.refreshCarStats();
+      renderGarage();
+      refreshMenuMeta();
+    });
+    statsList.appendChild(row);
+  }
+
+  // Paint swatches
+  const swatchWrap = $('garage-paint-swatches');
+  swatchWrap.innerHTML = '';
+  for (const sw of PAINT_SWATCHES) {
+    const b = document.createElement('button');
+    b.className = `swatch-btn ${paintId === sw.id ? 'active' : ''}`;
+    b.style.background = sw.css;
+    b.title = sw.name;
+    b.setAttribute('aria-label', sw.name);
+    b.addEventListener('click', () => {
+      sound.unlock();
+      sound.playUiTap();
+      save.paints[car.id] = sw.id;
+      persistSave(save);
+      engine.updateCarPaint(sw.id);
+      renderGarage();
+    });
+    swatchWrap.appendChild(b);
+  }
+
+  // Main action button
+  const actionBtn = $('btn-garage-action');
+  if (!owned) {
+    actionBtn.textContent = `BUY FOR ${fmtNum(car.price)} COINS`;
+    actionBtn.disabled = save.coins < car.price;
+  } else if (equipped) {
+    actionBtn.textContent = 'RACE WITH THIS CAR';
+    actionBtn.disabled = false;
+  } else {
+    actionBtn.textContent = 'EQUIP & SELECT';
+    actionBtn.disabled = false;
+  }
+
+  // Car selector strip
+  const strip = $('garage-car-strip');
+  strip.innerHTML = '';
+  for (const c of CARS) {
+    const isOwned = save.unlockedCars.includes(c.id);
+    const isEq = save.selectedCarId === c.id;
+    const card = document.createElement('button');
+    card.className = `car-card-mini ${c.id === garageCarId ? 'active' : ''}`;
+    card.innerHTML = `
+      <div class="mini-name">${c.name}</div>
+      <div class="mini-sub ${isEq ? 'equipped' : (!isOwned ? 'price' : '')}">
+        ${isEq ? 'EQUIPPED' : isOwned ? c.classLabel : `<span class="coin-dot" style="width:9px;height:9px"></span> ${fmtNum(c.price)}`}
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      sound.unlock();
+      sound.playUiTap();
+      garageCarId = c.id;
+      engine.loadPlayerCar(c.id, save.paints[c.id] || c.defaultPaint);
+      renderGarage();
+    });
+    strip.appendChild(card);
+  }
+}
+
+$('btn-garage-action').addEventListener('click', () => {
+  sound.unlock();
+  const car = getCarById(garageCarId);
+  const owned = save.unlockedCars.includes(car.id);
+  if (!owned) {
+    if (save.coins < car.price) return;
+    save.coins -= car.price;
+    save.unlockedCars.push(car.id);
+    save.selectedCarId = car.id;
+    persistSave(save);
+    sound.playCoin(6);
+    renderGarage();
+    refreshMenuMeta();
+    return;
+  }
+  if (save.selectedCarId !== car.id) {
+    save.selectedCarId = car.id;
+    persistSave(save);
+    sound.playUiTap();
+    renderGarage();
+    refreshMenuMeta();
+    return;
+  }
+  startGame();
+});
+
+// ================= DAILY REWARDS =================
+function renderRewards() {
+  const grid = $('rewards-grid');
+  grid.innerHTML = '';
+  const available = isDailyAvailable();
+  const streakIdx = save.daily.streak % DAILY_REWARDS.length;
+
+  DAILY_REWARDS.forEach((amount, idx) => {
+    const claimed = idx < streakIdx || (idx === streakIdx && !available);
+    const today = idx === streakIdx && available;
+    const cell = document.createElement('div');
+    cell.className = `rew-day ${claimed ? 'claimed' : ''} ${today ? 'today' : ''}`;
+    cell.innerHTML = `<span>DAY ${idx + 1}</span><strong>+${amount}</strong>`;
+    grid.appendChild(cell);
+  });
+
+  const btn = $('btn-claim-daily');
+  if (available) {
+    btn.disabled = false;
+    btn.textContent = `CLAIM +${DAILY_REWARDS[streakIdx]} COINS`;
+  } else {
+    btn.disabled = true;
+    btn.textContent = 'CLAIMED TODAY — COME BACK TOMORROW';
+  }
+}
+
+$('btn-claim-daily').addEventListener('click', () => {
+  if (!isDailyAvailable()) return;
+  sound.unlock();
+  const streakIdx = save.daily.streak % DAILY_REWARDS.length;
+  const reward = DAILY_REWARDS[streakIdx];
+  save.coins += reward;
+  save.daily.streak = streakIdx + 1;
+  save.daily.lastClaimDay = getTodayKey();
+  persistSave(save);
+  sound.playCoin(7);
+  renderRewards();
+  refreshMenuMeta();
+});
+
+// ================= SETTINGS =================
+function syncSettingsUI() {
+  const s = save.settings;
+  document.querySelectorAll('#set-env button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.val === s.environment);
+  });
+  document.querySelectorAll('#set-quality button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.val === s.quality);
+  });
+  document.querySelectorAll('#set-controls button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.val === s.controls);
+  });
+  $('set-auto-accel').checked = Boolean(s.autoAccel);
+  $('set-sfx').checked = s.sfx !== false;
+  $('set-volume').value = s.volume ?? 0.75;
+}
+
+document.querySelectorAll('#set-env button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.settings.environment = btn.dataset.val;
+    persistSave(save);
+    engine.setEnvironment(save.settings.environment);
+    syncSettingsUI();
+    refreshMenuMeta();
+  });
+});
+
+document.querySelectorAll('#set-quality button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.settings.quality = btn.dataset.val;
+    persistSave(save);
+    engine.applySettings();
+    syncSettingsUI();
+  });
+});
+
+document.querySelectorAll('#set-controls button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.settings.controls = btn.dataset.val;
+    persistSave(save);
+    if (save.settings.controls === 'tilt') requestTiltPermission();
+    syncSettingsUI();
+    applyControlsVisibility();
+  });
+});
+
+$('set-auto-accel').addEventListener('change', (e) => {
+  save.settings.autoAccel = e.target.checked;
+  persistSave(save);
+});
+
+$('set-sfx').addEventListener('change', (e) => {
+  save.settings.sfx = e.target.checked;
+  persistSave(save);
+  sound.setConfig(save.settings.sfx, save.settings.volume);
+});
+
+$('set-volume').addEventListener('input', (e) => {
+  save.settings.volume = parseFloat(e.target.value);
+  persistSave(save);
+  sound.setConfig(save.settings.sfx, save.settings.volume);
+});
+
+$('btn-reset-save').addEventListener('click', () => {
+  if (!confirm('Reset all coins, unlocked cars, upgrades, and high scores?')) return;
+  save = getDefaultSave();
+  persistSave(save);
+  garageCarId = save.selectedCarId;
+  engine.save = save;
+  engine.applySettings();
+  engine.loadPlayerCar(save.selectedCarId);
+  syncSettingsUI();
+  refreshMenuMeta();
+  renderGarage();
+});
+
+// ================= TILT STEERING =================
+let tiltListenerAttached = false;
+function requestTiltPermission() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then((res) => {
+      if (res === 'granted') attachTiltListener();
+    }).catch(() => {});
+  } else {
+    attachTiltListener();
+  }
+}
+
+function attachTiltListener() {
+  if (tiltListenerAttached) return;
+  tiltListenerAttached = true;
+  window.addEventListener('deviceorientation', (e) => {
+    if (save.settings.controls !== 'tilt' || (engine.state !== 'playing' && engine.state !== 'race' && engine.state !== 'openworld')) {
+      engine.input.tiltSteer = 0;
+      return;
+    }
+    const isLandscape = window.innerWidth > window.innerHeight;
+    const rawTilt = isLandscape ? (e.beta || 0) : (e.gamma || 0);
+    // Deadzone 2.5 deg, full lock at 22 deg
+    const abs = Math.abs(rawTilt);
+    if (abs < 2.5) {
+      engine.input.tiltSteer = 0;
+    } else {
+      const sign = Math.sign(rawTilt);
+      engine.input.tiltSteer = Math.max(-1, Math.min(1, sign * (abs - 2.5) / 19.5));
+    }
+  });
+}
+
+function applyControlsVisibility() {
+  const isTilt = save.settings.controls === 'tilt';
+  document.querySelector('.touch-left').style.opacity = isTilt ? '0.35' : '1';
+}
+
+// ================= MULTI-TOUCH CONTROLS =================
+function haptic(ms = 10) {
+  try { navigator.vibrate?.(ms); } catch {}
+}
+
+function bindHoldControl(el, keyName) {
+  const activePointers = new Set();
+
+  const updateState = () => {
+    const down = activePointers.size > 0;
+    engine.input[keyName] = down;
+    el.classList.toggle('pressed', down);
+  };
+
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sound.unlock();
+    activePointers.add(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    haptic(8);
+    updateState();
+  });
+
+  const release = (e) => {
+    activePointers.delete(e.pointerId);
+    updateState();
+  };
+
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Smooth thumb-slide steering pad so quick chicane swaps between < and > feel effortless
+const touchLeftPad = document.querySelector('.touch-left');
+const btnLeft = $('ctrl-left');
+const btnRight = $('ctrl-right');
+const steerPointers = new Map();
+
+function applySteerPad() {
+  let leftDown = false;
+  let rightDown = false;
+  for (const dir of steerPointers.values()) {
+    if (dir === 'left') leftDown = true;
+    else if (dir === 'right') rightDown = true;
+  }
+  engine.input.left = leftDown;
+  engine.input.right = rightDown;
+  btnLeft.classList.toggle('pressed', leftDown);
+  btnRight.classList.toggle('pressed', rightDown);
+}
+
+function resolveSteerDir(clientX) {
+  const rect = touchLeftPad.getBoundingClientRect();
+  return clientX < (rect.left + rect.width * 0.5) ? 'left' : 'right';
+}
+
+touchLeftPad.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  sound.unlock();
+  try { touchLeftPad.setPointerCapture(e.pointerId); } catch {}
+  steerPointers.set(e.pointerId, resolveSteerDir(e.clientX));
+  haptic(8);
+  applySteerPad();
+});
+touchLeftPad.addEventListener('pointermove', (e) => {
+  if (!steerPointers.has(e.pointerId)) return;
+  const next = resolveSteerDir(e.clientX);
+  if (steerPointers.get(e.pointerId) !== next) {
+    steerPointers.set(e.pointerId, next);
+    haptic(6);
+    applySteerPad();
+  }
+});
+const releaseSteer = (e) => {
+  if (steerPointers.delete(e.pointerId)) applySteerPad();
+};
+touchLeftPad.addEventListener('pointerup', releaseSteer);
+touchLeftPad.addEventListener('pointercancel', releaseSteer);
+touchLeftPad.addEventListener('lostpointercapture', releaseSteer);
+touchLeftPad.addEventListener('contextmenu', (e) => e.preventDefault());
+
+bindHoldControl($('ctrl-gas'), 'accel');
+bindHoldControl($('ctrl-brake'), 'brake');
+bindHoldControl($('ctrl-nitro'), 'nitro');
+
+// Bonus keyboard controls (seamless testing on laptops without affecting mobile touch)
+const keyMap = {
+  ArrowLeft: ['left', 'ctrl-left'],
+  KeyA: ['left', 'ctrl-left'],
+  ArrowRight: ['right', 'ctrl-right'],
+  KeyD: ['right', 'ctrl-right'],
+  ArrowUp: ['accel', 'ctrl-gas'],
+  KeyW: ['accel', 'ctrl-gas'],
+  ArrowDown: ['brake', 'ctrl-brake'],
+  KeyS: ['brake', 'ctrl-brake'],
+  Space: ['nitro', 'ctrl-nitro'],
+  ShiftLeft: ['nitro', 'ctrl-nitro'],
+  ShiftRight: ['nitro', 'ctrl-nitro']
+};
+
+window.addEventListener('keydown', (e) => {
+  const isDriving = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld';
+  if (e.code === 'Escape' && isDriving) {
+    pauseGame();
+    return;
+  }
+  if (e.code === 'KeyC' && isDriving) {
+    engine.cycleCamera();
+    return;
+  }
+  const map = keyMap[e.code];
+  if (map) {
+    e.preventDefault();
+    sound.unlock();
+    engine.input[map[0]] = true;
+    $(map[1]).classList.add('pressed');
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const map = keyMap[e.code];
+  if (map) {
+    engine.input[map[0]] = false;
+    $(map[1]).classList.remove('pressed');
+  }
+});
+
+// ================= OPEN WORLD LAUNCH MODAL =================
+function renderOpenWorldSetup() {
+  const picker = $('ow-car-picker');
+  picker.innerHTML = '';
+  for (const c of CARS) {
+    if (!save.unlockedCars.includes(c.id)) continue;
+    const chip = document.createElement('button');
+    chip.className = `ow-car-chip ${save.selectedCarId === c.id ? 'active' : ''}`;
+    chip.innerHTML = `<div class="chip-name">${c.name}</div><div class="chip-sub">${c.classLabel}</div>`;
+    chip.addEventListener('click', () => {
+      sound.unlock(); sound.playUiTap();
+      save.selectedCarId = c.id;
+      persistSave(save);
+      engine.loadPlayerCar(c.id);
+      renderOpenWorldSetup();
+      refreshMenuMeta();
+    });
+    picker.appendChild(chip);
+  }
+  document.querySelectorAll('#ow-env-group button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.val === save.settings.environment);
+  });
+}
+
+function openOpenWorldSetup() {
+  sound.unlock(); sound.playUiTap();
+  renderOpenWorldSetup();
+  $('modal-openworld-setup').classList.remove('hidden');
+}
+
+document.querySelectorAll('#ow-env-group button').forEach((b) => {
+  b.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.settings.environment = b.dataset.val;
+    persistSave(save);
+    engine.setEnvironment(save.settings.environment);
+    renderOpenWorldSetup();
+    syncSettingsUI();
+    refreshMenuMeta();
+  });
+});
+
+// ================= RACE SETUP MODAL =================
+function syncRaceSetupUI() {
+  const rc = save.raceConfig || { laps: 3, difficulty: 'medium', opponents: 7 };
+  document.querySelectorAll('#race-diff-group button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.val === rc.difficulty);
+  });
+  document.querySelectorAll('#race-laps-group button').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.val) === Number(rc.laps));
+  });
+  document.querySelectorAll('#race-opps-group button').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.val) === Number(rc.opponents));
+  });
+  const diff = RACE_DIFFICULTIES[rc.difficulty] || RACE_DIFFICULTIES.medium;
+  $('race-diff-desc').textContent = diff.desc;
+  const reward = Math.round(RACE_POSITION_REWARDS[0] * diff.rewardMult * (Number(rc.laps) === 5 ? 1.45 : 1.0));
+  $('race-preview-reward').textContent = fmtNum(reward);
+}
+
+function openRaceSetup() {
+  sound.unlock();
+  sound.playUiTap();
+  syncRaceSetupUI();
+  $('modal-race-setup').classList.remove('hidden');
+}
+
+document.querySelectorAll('#race-diff-group button').forEach((b) => {
+  b.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.raceConfig.difficulty = b.dataset.val;
+    persistSave(save);
+    syncRaceSetupUI();
+  });
+});
+document.querySelectorAll('#race-laps-group button').forEach((b) => {
+  b.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.raceConfig.laps = Number(b.dataset.val);
+    persistSave(save);
+    syncRaceSetupUI();
+  });
+});
+document.querySelectorAll('#race-opps-group button').forEach((b) => {
+  b.addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.raceConfig.opponents = Number(b.dataset.val);
+    persistSave(save);
+    syncRaceSetupUI();
+  });
+});
+
+// ================= NAVIGATION & ACTIONS =================
+function setHudMode(modeKey) {
+  const isRace = modeKey === 'race';
+  const isOw = modeKey === 'openworld';
+  $('endless-hud-metrics').classList.toggle('hidden', isRace || isOw);
+  $('race-hud-metrics').classList.toggle('hidden', !isRace);
+  $('ow-hud-metrics').classList.toggle('hidden', !isOw);
+  $('race-minimap').classList.toggle('hidden', !isRace && !isOw);
+  $('btn-ow-sprint').classList.toggle('hidden', !isOw);
+  if (!isRace) {
+    $('ai-nameplates').innerHTML = '';
+    $('race-countdown').classList.add('hidden');
+  }
+  if (!isOw) {
+    $('hud-ow-mission').classList.add('hidden');
+  }
+}
+
+function startOpenWorldMode() {
+  sound.unlock();
+  sound.playUiTap();
+  lastRunMode = 'openworld';
+  $('modal-openworld-setup').classList.add('hidden');
+  $('modal-pause').classList.add('hidden');
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('hud-callout').classList.add('hidden');
+  $('hud-combo').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  setHudMode('openworld');
+  applyControlsVisibility();
+  showScreen('hud');
+  engine.startOpenWorld();
+}
+
+function startAiRace() {
+  sound.unlock();
+  sound.playUiTap();
+  lastRunMode = 'race';
+  $('modal-race-setup').classList.add('hidden');
+  $('modal-pause').classList.add('hidden');
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('hud-callout').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  setHudMode('race');
+  applyControlsVisibility();
+  showScreen('hud');
+  engine.startRace(save.raceConfig);
+}
+
+function startGame() {
+  if (save.mode === 'race') {
+    openRaceSetup();
+    return;
+  }
+  if (save.mode === 'openworld') {
+    openOpenWorldSetup();
+    return;
+  }
+  sound.unlock();
+  sound.playUiTap();
+  lastRunMode = 'endless';
+  $('modal-pause').classList.add('hidden');
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('hud-callout').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  setHudMode('endless');
+  applyControlsVisibility();
+  showScreen('hud');
+  engine.startRun();
+}
+
+function restartCurrent() {
+  if (lastRunMode === 'race') startAiRace();
+  else if (lastRunMode === 'openworld') startOpenWorldMode();
+  else startGame();
+}
+
+function pauseGame() {
+  if (engine.state !== 'playing' && engine.state !== 'race' && engine.state !== 'openworld') return;
+  sound.playUiTap();
+  const isOw = engine.state === 'openworld';
+  const pauseModal = $('modal-pause');
+  pauseModal.querySelector('.modal-kicker').textContent = isOw ? 'FREE ROAM PAUSED' : 'RACE PAUSED';
+  $('btn-resume').textContent = isOw ? 'RESUME DRIVING' : 'RESUME RACE';
+  engine.setState('paused');
+  pauseModal.classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (engine.state !== 'paused') return;
+  sound.playUiTap();
+  $('modal-pause').classList.add('hidden');
+  engine.resumeActive();
+}
+
+function goToMenu() {
+  sound.playUiTap();
+  $('modal-pause').classList.add('hidden');
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('modal-race-setup').classList.add('hidden');
+  $('modal-openworld-setup').classList.add('hidden');
+  $('ai-nameplates').innerHTML = '';
+  $('race-countdown').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  engine.loadPlayerCar(save.selectedCarId);
+  engine.setState('menu');
+  refreshMenuMeta();
+  showScreen('menu');
+}
+
+function goToGarage() {
+  sound.unlock();
+  sound.playUiTap();
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('ai-nameplates').innerHTML = '';
+  $('race-countdown').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  garageCarId = save.selectedCarId;
+  engine.loadPlayerCar(garageCarId);
+  engine.setState('garage');
+  renderGarage();
+  showScreen('garage');
+}
+
+// Button bindings
+$('btn-play').addEventListener('click', startGame);
+$('btn-start-ai-race').addEventListener('click', startAiRace);
+$('btn-enter-openworld').addEventListener('click', startOpenWorldMode);
+$('btn-ow-setup-close').addEventListener('click', () => {
+  sound.playUiTap();
+  $('modal-openworld-setup').classList.add('hidden');
+});
+$('btn-ow-sprint').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  engine.openWorld.toggleSprintMission();
+});
+$('btn-race-setup-close').addEventListener('click', () => {
+  sound.playUiTap();
+  $('modal-race-setup').classList.add('hidden');
+});
+$('btn-open-garage').addEventListener('click', goToGarage);
+$('btn-garage-back').addEventListener('click', goToMenu);
+$('btn-pause').addEventListener('click', pauseGame);
+$('btn-resume').addEventListener('click', resumeGame);
+$('btn-pause-restart').addEventListener('click', restartCurrent);
+$('btn-pause-menu').addEventListener('click', goToMenu);
+$('btn-go-restart').addEventListener('click', startGame);
+$('btn-go-garage').addEventListener('click', goToGarage);
+$('btn-go-menu').addEventListener('click', goToMenu);
+$('btn-lb-restart').addEventListener('click', startAiRace);
+$('btn-lb-garage').addEventListener('click', goToGarage);
+$('btn-lb-menu').addEventListener('click', goToMenu);
+
+$('btn-camera').addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiTap();
+  engine.cycleCamera();
+});
+
+$('btn-env-toggle').addEventListener('click', () => {
+  sound.unlock();
+  sound.playUiTap();
+  save.settings.environment = save.settings.environment === 'sunset' ? 'day' : 'sunset';
+  persistSave(save);
+  engine.setEnvironment(save.settings.environment);
+  refreshMenuMeta();
+  syncSettingsUI();
+});
+
+$('btn-mode-oneway').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  save.mode = 'oneway';
+  persistSave(save);
+  engine.setMode('oneway');
+  refreshMenuMeta();
+});
+$('btn-mode-twoway').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  save.mode = 'twoway';
+  persistSave(save);
+  engine.setMode('twoway');
+  refreshMenuMeta();
+});
+$('btn-mode-race').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  save.mode = 'race';
+  persistSave(save);
+  refreshMenuMeta();
+});
+$('btn-mode-openworld').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  save.mode = 'openworld';
+  persistSave(save);
+  refreshMenuMeta();
+});
+
+$('btn-rewards').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  renderRewards();
+  $('modal-rewards').classList.remove('hidden');
+});
+$('btn-rewards-close').addEventListener('click', () => {
+  sound.playUiTap();
+  $('modal-rewards').classList.add('hidden');
+});
+
+$('btn-settings').addEventListener('click', () => {
+  sound.unlock(); sound.playUiTap();
+  syncSettingsUI();
+  $('modal-settings').classList.remove('hidden');
+});
+$('btn-settings-close').addEventListener('click', () => {
+  sound.playUiTap();
+  $('modal-settings').classList.add('hidden');
+});
+
+// Fullscreen + Android Chrome landscape lock when supported
+$('btn-fullscreen').addEventListener('click', async () => {
+  sound.unlock();
+  sound.playUiTap();
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen?.();
+      await screen.orientation?.lock?.('landscape').catch(() => {});
+    } else {
+      await document.exitFullscreen?.();
+    }
+  } catch {
+    // Some webviews disallow fullscreen or orientation lock
+  }
+});
+
+// Auto-pause cleanly when tab/app goes to background on Android
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && (engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld')) {
+    pauseGame();
+  }
+});
+
+// Initial sync
+refreshMenuMeta();
+syncSettingsUI();
+updateRotateHint();

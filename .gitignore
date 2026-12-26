@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.apk
+*.aab
+
+# OS / Editor / Logs
+.DS_Store
+*.log
+.idea/
+.vscode/
+
+# Home directory dotfiles (project lives in $HOME inside dev environment)
+.android/
+.cache/
+.gemini/
+.gitconfig
+.gradle/
+.local/
+.npm/
+.bash_logout
+.bashrc
+.profile

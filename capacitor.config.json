@@ -1,0 +1,13 @@
+{
+  "appId": "com.apexhorizon.racing",
+  "appName": "Apex Horizon 3D",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#070b12",
+  "android": {
+    "backgroundColor": "#070b12",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
