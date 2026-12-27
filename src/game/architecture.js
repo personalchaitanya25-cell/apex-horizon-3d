@@ -4,12 +4,16 @@ import { createBuildingMaterialMaps } from './textures.js';
 /**
  * Shared reusable modern architecture palette & factory used across
  * Endless Highway, Race Circuit, and Apex Bay Open World.
- * Generates 6 distinct architectural silhouettes with separated emissiveMap
- * (lit windows only), roughnessMap, and Sobel normalMap — zero duplicate allocations!
+ * - 6 realistic modern PBR facade materials (curtain-wall glass, limestone, obsidian,
+ *   silver-teal, white precast concrete, muted terracotta)
+ * - World-proportional UV geometry cache so windows stay crisp & unstretched at every scale
+ * - Detailed ground storefront podiums with columns, glass balcony railings,
+ *   recessed rooftop parapets, elevator cores, HVAC housings, spires & skyline silhouettes
+ * - Lightweight shared materials & quantized geometries optimized for Android mobile GPUs
  */
 export function createArchitectureKit() {
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const unitCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 18);
+  const unitCyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
   const wedgeShape = new THREE.Shape();
   wedgeShape.moveTo(-0.5, -0.5);
   wedgeShape.lineTo(0.5, -0.5);
@@ -18,61 +22,222 @@ export function createArchitectureKit() {
   const unitWedge = new THREE.ExtrudeGeometry(wedgeShape, { depth: 1, bevelEnabled: false });
   unitWedge.translate(0, 0, -0.5);
 
+  // Small quantized caches so every tower keeps realistic window aspect ratios without memory bloat
+  const boxCache = new Map();
+  const cylCache = new Map();
+  const TILE_W = 14; // ~14m facade width per texture repeat
+  const TILE_H = 16; // ~16m (~4-5 floors) per texture repeat
+
+  function getFacadeBox(w, h, d) {
+    const qw = Math.max(4, Math.round(w / 4) * 4);
+    const qh = Math.max(6, Math.round(h / 6) * 6);
+    const qd = Math.max(4, Math.round(d / 4) * 4);
+    const key = `${qw}x${qh}x${qd}`;
+    if (boxCache.has(key)) return boxCache.get(key);
+
+    const geo = new THREE.BoxGeometry(1, 1, 1);
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = Math.abs(norm.getX(i));
+      const ny = Math.abs(norm.getY(i));
+      if (ny > 0.5) {
+        // Keep top/bottom flat (no windows mapped onto roof deck!)
+        uv.setXY(i, 0.02, 0.02);
+      } else if (nx > 0.5) {
+        const u = (pos.getZ(i) + 0.5) * (qd / TILE_W);
+        const v = (pos.getY(i) + 0.5) * (qh / TILE_H);
+        uv.setXY(i, u, v);
+      } else {
+        const u = (pos.getX(i) + 0.5) * (qw / TILE_W);
+        const v = (pos.getY(i) + 0.5) * (qh / TILE_H);
+        uv.setXY(i, u, v);
+      }
+    }
+    uv.needsUpdate = true;
+    boxCache.set(key, geo);
+    return geo;
+  }
+
+  function getFacadeCyl(diameter, h) {
+    const qd = Math.max(6, Math.round(diameter / 4) * 4);
+    const qh = Math.max(8, Math.round(h / 6) * 6);
+    const key = `c${qd}x${qh}`;
+    if (cylCache.has(key)) return cylCache.get(key);
+
+    const geo = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
+    const norm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    const uScale = Math.max(2, Math.round((Math.PI * qd) / TILE_W));
+    const vScale = qh / TILE_H;
+    for (let i = 0; i < uv.count; i++) {
+      if (Math.abs(norm.getY(i)) > 0.5) {
+        uv.setXY(i, 0.02, 0.02);
+      } else {
+        uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
+      }
+    }
+    uv.needsUpdate = true;
+    cylCache.set(key, geo);
+    return geo;
+  }
+
+  // Build 6 cohesive PBR facade materials
   const facadeMats = [];
-  for (let i = 0; i < 5; i++) {
+  const matSpecs = [
+    { rough: 0.44, metal: 0.76, env: 2.05, norm: 0.72 }, // 0: Sapphire curtain-wall glass
+    { rough: 0.80, metal: 0.18, env: 1.05, norm: 0.90 }, // 1: Warm limestone & bronze glazing
+    { rough: 0.42, metal: 0.74, env: 1.95, norm: 0.70 }, // 2: Obsidian steel & smoked glass
+    { rough: 0.46, metal: 0.68, env: 1.85, norm: 0.75 }, // 3: Silver-teal sea glass high-rise
+    { rough: 0.82, metal: 0.14, env: 1.00, norm: 0.92 }, // 4: Modern white precast residential
+    { rough: 0.84, metal: 0.12, env: 0.95, norm: 0.95 }  // 5: Warm muted terracotta apartment
+  ];
+  for (let i = 0; i < 6; i++) {
     const maps = createBuildingMaterialMaps(i);
-    const isGlass = i === 0 || i === 2 || i === 3;
+    const sp = matSpecs[i];
     facadeMats.push(new THREE.MeshStandardMaterial({
       map: maps.colorMap,
       emissive: 0xffffff,
       emissiveMap: maps.emissiveMap,
-      emissiveIntensity: 0.90,
+      emissiveIntensity: 0.92,
       roughnessMap: maps.roughMap,
       normalMap: maps.normalMap,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: isGlass ? 0.52 : 0.78,
-      metalness: isGlass ? 0.68 : 0.22,
-      envMapIntensity: isGlass ? 1.85 : 1.15
+      normalScale: new THREE.Vector2(sp.norm, sp.norm),
+      roughness: sp.rough,
+      metalness: sp.metal,
+      envMapIntensity: sp.env
     }));
   }
 
-  const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x242c38, metalness: 0.55, roughness: 0.42 });
-  const trimLightMat = new THREE.MeshStandardMaterial({ color: 0xbac3cf, metalness: 0.48, roughness: 0.46 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xc8d2df, metalness: 0.85, roughness: 0.24, envMapIntensity: 1.5 });
-  const hvacMat = new THREE.MeshStandardMaterial({ color: 0x56606e, metalness: 0.35, roughness: 0.65 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: 0x162230, metalness: 0.65, roughness: 0.32 });
+  const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x202733, metalness: 0.58, roughness: 0.40, envMapIntensity: 1.25 });
+  const trimLightMat = new THREE.MeshStandardMaterial({ color: 0xc8cfd8, metalness: 0.42, roughness: 0.48, envMapIntensity: 1.15 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd0d9e4, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.65 });
+  const roofDeckMat = new THREE.MeshStandardMaterial({ color: 0x282e38, metalness: 0.12, roughness: 0.88 });
+  const hvacMat = new THREE.MeshStandardMaterial({ color: 0x5c6674, metalness: 0.36, roughness: 0.62 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: 0x18212d, metalness: 0.68, roughness: 0.30, envMapIntensity: 1.4 });
+  const balconyGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x7cb0d4,
+    metalness: 0.65,
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.54,
+    envMapIntensity: 1.8
+  });
+  const lobbyGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2d42,
+    emissive: 0xffd280,
+    emissiveIntensity: 0.72,
+    metalness: 0.72,
+    roughness: 0.18,
+    envMapIntensity: 1.9
+  });
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
-  const skyBandCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.82 });
-  const skyBandAmber = new THREE.MeshBasicMaterial({ color: 0xffb830, transparent: true, opacity: 0.82 });
-  const lobbyGlowMat = new THREE.MeshBasicMaterial({ color: 0xffdf9a, transparent: true, opacity: 0.82 });
+  const skyBandCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.78 });
+  const skyBandAmber = new THREE.MeshBasicMaterial({ color: 0xffbe42, transparent: true, opacity: 0.78 });
 
-  const skyBands = [skyBandCyan, skyBandAmber, lobbyGlowMat];
+  /**
+   * Adds a recessed dark roof membrane, raised parapet frame, elevator core penthouse,
+   * louvered HVAC cooling housings, and optional spire/beacon.
+   */
+  function addRooftopStructures(group, w, yTop, d, seed = 0, addSpire = false) {
+    // Dark weatherproof roof deck inset cleanly inside parapet
+    const deck = new THREE.Mesh(unitBox, roofDeckMat);
+    deck.scale.set(w * 0.96, 0.28, d * 0.96);
+    deck.position.y = yTop + 0.08;
+    group.add(deck);
 
-  function addRooftopMechanicals(group, w, yTop, d, seed = 0) {
+    // Architectural parapet perimeter wall rim (4 slim strips)
+    const rimMat = (seed % 2 === 0) ? trimDarkMat : trimLightMat;
+    const pH = 0.95;
+    const pT = 0.45;
+    for (const sz of [-1, 1]) {
+      const bar = new THREE.Mesh(unitBox, rimMat);
+      bar.scale.set(w + 0.35, pH, pT);
+      bar.position.set(0, yTop + pH * 0.5, sz * (d * 0.5));
+      group.add(bar);
+    }
+    for (const sx of [-1, 1]) {
+      const bar = new THREE.Mesh(unitBox, rimMat);
+      bar.scale.set(pT, pH, d + 0.35);
+      bar.position.set(sx * (w * 0.5), yTop + pH * 0.5, 0);
+      group.add(bar);
+    }
+
+    // Elevated elevator / stairwell penthouse core
+    const coreW = Math.max(2.6, w * 0.34);
+    const coreD = Math.max(2.6, d * 0.34);
+    const coreH = 2.4 + (seed % 3) * 0.9;
+    const core = new THREE.Mesh(unitBox, trimDarkMat);
+    core.scale.set(coreW, coreH, coreD);
+    core.position.set((seed % 2 === 0 ? -1 : 1) * w * 0.14, yTop + coreH * 0.5, 0);
+    group.add(core);
+
+    // Louvered HVAC mechanical units beside core
     const hvacCount = (seed % 2) + 1;
     for (let k = 0; k < hvacCount; k++) {
       const box = new THREE.Mesh(unitBox, hvacMat);
-      box.scale.set(Math.max(1.2, w * 0.22), 1.4, Math.max(1.2, d * 0.22));
-      box.position.set((k - (hvacCount - 1) * 0.5) * w * 0.30, yTop + 0.68, (seed % 3 - 1) * d * 0.14);
+      box.scale.set(Math.max(1.3, w * 0.18), 1.35, Math.max(1.3, d * 0.18));
+      box.position.set(
+        (seed % 2 === 0 ? 1 : -1) * w * 0.22,
+        yTop + 0.72,
+        (k - (hvacCount - 1) * 0.5) * d * 0.26
+      );
       group.add(box);
+    }
+
+    if (addSpire) {
+      const spireH = 7.5 + (seed % 3) * 2.5;
+      const sx = (seed % 2 === 0 ? -1 : 1) * w * 0.14;
+      const spire = new THREE.Mesh(unitBox, steelMat);
+      spire.scale.set(0.26, spireH, 0.26);
+      spire.position.set(sx, yTop + coreH + spireH * 0.5, 0);
+      group.add(spire);
+      const bcn = new THREE.Mesh(unitBox, beaconMat);
+      bcn.scale.set(0.52, 0.52, 0.52);
+      bcn.position.set(sx, yTop + coreH + spireH + 0.26, 0);
+      group.add(bcn);
     }
   }
 
+  /**
+   * Builds a double-height architectural storefront podium with recessed reflective
+   * glass, overhanging metal canopy, and evenly spaced structural lobby columns.
+   */
   function addStorefrontPodium(group, w, d) {
-    const podium = new THREE.Mesh(unitBox, trimDarkMat);
-    podium.scale.set(w + 1.0, 3.6, d + 1.0);
-    podium.position.y = 1.7;
-    group.add(podium);
+    const pw = w + 0.7;
+    const pd = d + 0.7;
+    const lobbyH = 3.8;
 
-    const glassStrip = new THREE.Mesh(unitBox, lobbyGlowMat);
-    glassStrip.scale.set(w + 1.08, 1.35, d + 1.08);
-    glassStrip.position.y = 1.4;
-    group.add(glassStrip);
+    // Recessed glossy lobby glazing core
+    const lobby = new THREE.Mesh(unitBox, lobbyGlassMat);
+    lobby.scale.set(pw - 0.35, lobbyH - 0.3, pd - 0.35);
+    lobby.position.y = (lobbyH - 0.3) * 0.5;
+    group.add(lobby);
 
-    const awning = new THREE.Mesh(unitBox, awningMat);
-    awning.scale.set(w + 1.8, 0.28, d + 1.8);
-    awning.position.y = 3.55;
-    group.add(awning);
+    // Overhanging metal entrance canopy slab
+    const canopy = new THREE.Mesh(unitBox, awningMat);
+    canopy.scale.set(pw + 1.1, 0.36, pd + 1.1);
+    canopy.position.y = lobbyH;
+    group.add(canopy);
+
+    // Dark plinth curb at street level
+    const plinth = new THREE.Mesh(unitBox, trimDarkMat);
+    plinth.scale.set(pw + 0.15, 0.42, pd + 0.15);
+    plinth.position.y = 0.21;
+    group.add(plinth);
+
+    // Perimeter lobby columns (front/back + sides) for real architectural depth
+    const colCountX = Math.max(3, Math.floor(pw / 4.2));
+    for (let i = 0; i <= colCountX; i++) {
+      const cx = -pw * 0.5 + (i / colCountX) * pw;
+      for (const sz of [-1, 1]) {
+        const col = new THREE.Mesh(unitBox, trimDarkMat);
+        col.scale.set(0.46, lobbyH, 0.46);
+        col.position.set(cx, lobbyH * 0.5, sz * (pd * 0.5));
+        group.add(col);
+      }
+    }
   }
 
   /**
@@ -80,160 +245,213 @@ export function createArchitectureKit() {
    */
   function buildBuilding(w, h, d, variant = 0, archStyle = variant % 6) {
     const group = new THREE.Group();
-    const mat = facadeMats[variant % facadeMats.length];
+    const matIdx = variant % facadeMats.length;
+    const mat = facadeMats[matIdx];
     const trimMat = (variant % 2 === 0) ? trimDarkMat : trimLightMat;
     const accent = (variant % 2 === 0) ? skyBandCyan : skyBandAmber;
 
-    // Ground storefront podium (except ultra-narrow blocks)
     if (w >= 8 && d >= 8) {
       addStorefrontPodium(group, w, d);
     }
 
     if (archStyle === 0) {
-      // Stepped setback modern skyscraper
-      const h1 = h * 0.68;
-      const h2 = h * 0.32;
-      const lower = new THREE.Mesh(unitBox, mat);
+      // Stepped 3-tier modern setback glass skyscraper
+      const h1 = h * 0.62;
+      const h2 = h * 0.24;
+      const h3 = h * 0.14;
+      const lower = new THREE.Mesh(getFacadeBox(w, h1, d), mat);
       lower.scale.set(w, h1, d);
       lower.position.y = h1 * 0.5;
       group.add(lower);
 
       const cornice1 = new THREE.Mesh(unitBox, trimMat);
-      cornice1.scale.set(w + 0.7, 0.7, d + 0.7);
+      cornice1.scale.set(w + 0.65, 0.55, d + 0.65);
       cornice1.position.y = h1;
       group.add(cornice1);
 
-      const upper = new THREE.Mesh(unitBox, mat);
-      upper.scale.set(w * 0.72, h2, d * 0.72);
-      upper.position.y = h1 + h2 * 0.5;
+      const w2 = w * 0.80;
+      const d2 = d * 0.80;
+      const mid = new THREE.Mesh(getFacadeBox(w2, h2, d2), mat);
+      mid.scale.set(w2, h2, d2);
+      mid.position.y = h1 + h2 * 0.5;
+      group.add(mid);
+
+      const cornice2 = new THREE.Mesh(unitBox, trimMat);
+      cornice2.scale.set(w2 + 0.55, 0.48, d2 + 0.55);
+      cornice2.position.y = h1 + h2;
+      group.add(cornice2);
+
+      const w3 = w * 0.58;
+      const d3 = d * 0.58;
+      const upper = new THREE.Mesh(getFacadeBox(w3, h3, d3), mat);
+      upper.scale.set(w3, h3, d3);
+      upper.position.y = h1 + h2 + h3 * 0.5;
       group.add(upper);
 
       const band = new THREE.Mesh(unitBox, accent);
-      band.scale.set(w * 0.75, 0.42, d * 0.75);
+      band.scale.set(w3 + 0.25, 0.30, d3 + 0.25);
       band.position.y = h - 0.5;
       group.add(band);
 
-      const cap = new THREE.Mesh(unitBox, trimDarkMat);
-      cap.scale.set(w * 0.52, 2.4, d * 0.52);
-      cap.position.y = h + 1.2;
-      group.add(cap);
-
-      addRooftopMechanicals(group, w * 0.6, h, d * 0.6, variant);
-
-      if (h > 26) {
-        const spire = new THREE.Mesh(unitBox, steelMat);
-        spire.scale.set(0.32, 9.5, 0.32);
-        spire.position.y = h + 6.8;
-        group.add(spire);
-        const bcn = new THREE.Mesh(unitBox, beaconMat);
-        bcn.scale.set(0.55, 0.55, 0.55);
-        bcn.position.y = h + 11.6;
-        group.add(bcn);
-      }
+      addRooftopStructures(group, w3, h, d3, variant, h > 28);
     } else if (archStyle === 1) {
-      // Cantilevered tower with structural exoskeleton vertical fins
-      const baseW = w * 0.86;
-      const shaft = new THREE.Mesh(unitBox, mat);
-      shaft.scale.set(baseW, h, d);
-      shaft.position.y = h * 0.5;
+      // Grounded cantilevered tower with exoskeleton steel fins & recessed transfer floor
+      const baseW = w * 0.88;
+      const shaftH = h * 0.72;
+      const shaft = new THREE.Mesh(getFacadeBox(baseW, shaftH, d), mat);
+      shaft.scale.set(baseW, shaftH, d);
+      shaft.position.y = shaftH * 0.5;
       group.add(shaft);
 
-      // Projecting upper cantilevered glass crown
-      const crown = new THREE.Mesh(unitBox, mat);
-      crown.scale.set(w * 1.08, h * 0.28, d * 1.04);
-      crown.position.set(w * 0.08, h * 0.82, 0);
+      // Recessed dark steel transfer floor under the cantilever so upper block never looks floating
+      const transfer = new THREE.Mesh(unitBox, trimDarkMat);
+      transfer.scale.set(w * 0.96, 1.4, d * 0.98);
+      transfer.position.set(w * 0.03, shaftH + 0.65, 0);
+      group.add(transfer);
+
+      const crownW = w * 1.06;
+      const crownD = d * 1.02;
+      const crownH = h * 0.28;
+      const crown = new THREE.Mesh(getFacadeBox(crownW, crownH, crownD), mat);
+      crown.scale.set(crownW, crownH, crownD);
+      crown.position.set(w * 0.05, shaftH + crownH * 0.5, 0);
       group.add(crown);
 
-      const finMat = trimLightMat;
+      // Continuous exoskeleton vertical steel mullions anchoring the cantilever to ground
       for (const sx of [-1, 1]) {
-        const fin = new THREE.Mesh(unitBox, finMat);
-        fin.scale.set(0.55, h + 1.6, 0.9);
-        fin.position.set(sx * baseW * 0.51, h * 0.5, d * 0.48);
-        group.add(fin);
-        const finB = new THREE.Mesh(unitBox, finMat);
-        finB.scale.set(0.55, h + 1.6, 0.9);
-        finB.position.set(sx * baseW * 0.51, h * 0.5, -d * 0.48);
-        group.add(finB);
+        for (const sz of [-1, 1]) {
+          const fin = new THREE.Mesh(unitBox, trimLightMat);
+          fin.scale.set(0.48, h + 0.4, 0.68);
+          fin.position.set(sx * baseW * 0.50, h * 0.5, sz * d * 0.48);
+          group.add(fin);
+        }
       }
 
       const roofBand = new THREE.Mesh(unitBox, accent);
-      roofBand.scale.set(w * 1.10, 0.38, d * 1.06);
-      roofBand.position.set(w * 0.08, h * 0.96, 0);
+      roofBand.scale.set(crownW + 0.22, 0.28, crownD + 0.22);
+      roofBand.position.set(w * 0.05, h - 0.55, 0);
       group.add(roofBand);
-      addRooftopMechanicals(group, w * 0.85, h, d * 0.85, variant + 1);
+
+      addRooftopStructures(group, crownW * 0.88, h, crownD * 0.88, variant + 1, false);
     } else if (archStyle === 2) {
-      // Sleek curved cylindrical glass atrium skyscraper!
-      const cyl = new THREE.Mesh(unitCyl, facadeMats[0]);
-      cyl.scale.set(Math.min(w, d), h, Math.min(w, d));
+      // Sleek curved cylindrical glass landmark with vertical anodized fins & glass crown drum
+      const diam = Math.min(w, d);
+      const cyl = new THREE.Mesh(getFacadeCyl(diam, h), facadeMats[variant % 2 === 0 ? 0 : 3]);
+      cyl.scale.set(diam, h, diam);
       cyl.position.y = h * 0.5;
       group.add(cyl);
 
+      // 6 slim radial vertical blade fins catching sunset/day highlights
+      for (let f = 0; f < 6; f++) {
+        const ang = (f / 6) * Math.PI * 2;
+        const fin = new THREE.Mesh(unitBox, trimLightMat);
+        fin.scale.set(0.28, h * 0.96, 0.72);
+        fin.position.set(Math.cos(ang) * (diam * 0.51), h * 0.48, Math.sin(ang) * (diam * 0.51));
+        fin.rotation.y = -ang + Math.PI * 0.5;
+        group.add(fin);
+      }
+
       const halo = new THREE.Mesh(unitCyl, trimLightMat);
-      halo.scale.set(Math.min(w, d) * 1.06, 0.85, Math.min(w, d) * 1.06);
+      halo.scale.set(diam * 1.05, 0.68, diam * 1.05);
       halo.position.y = h + 0.1;
       group.add(halo);
 
       const glowRing = new THREE.Mesh(unitCyl, accent);
-      glowRing.scale.set(Math.min(w, d) * 1.08, 0.35, Math.min(w, d) * 1.08);
-      glowRing.position.y = h - 0.6;
+      glowRing.scale.set(diam * 1.06, 0.24, diam * 1.06);
+      glowRing.position.y = h - 0.55;
       group.add(glowRing);
 
-      const cap = new THREE.Mesh(unitCyl, trimDarkMat);
-      cap.scale.set(Math.min(w, d) * 0.62, 2.2, Math.min(w, d) * 0.62);
-      cap.position.y = h + 1.1;
-      group.add(cap);
-    } else if (archStyle === 3) {
-      // Twin-wing financial tower with glowing central atrium sky-slit
-      const wingW = w * 0.42;
-      for (const side of [-1, 1]) {
-        const wing = new THREE.Mesh(unitBox, mat);
-        wing.scale.set(wingW, h * (side < 0 ? 1.0 : 0.88), d);
-        wing.position.set(side * (w * 0.28), h * (side < 0 ? 0.5 : 0.44), 0);
-        group.add(wing);
-      }
-      // Connecting skybridge
-      const bridge = new THREE.Mesh(unitBox, trimDarkMat);
-      bridge.scale.set(w * 0.28, 3.2, d * 0.62);
-      bridge.position.y = h * 0.62;
-      group.add(bridge);
+      const crownDrum = new THREE.Mesh(unitCyl, trimDarkMat);
+      crownDrum.scale.set(diam * 0.66, 2.5, diam * 0.66);
+      crownDrum.position.y = h + 1.3;
+      group.add(crownDrum);
 
+      if (h > 26) {
+        const spire = new THREE.Mesh(unitBox, steelMat);
+        spire.scale.set(0.24, 8.5, 0.24);
+        spire.position.y = h + 6.6;
+        group.add(spire);
+        const bcn = new THREE.Mesh(unitBox, beaconMat);
+        bcn.scale.set(0.5, 0.5, 0.5);
+        bcn.position.y = h + 11.0;
+        group.add(bcn);
+      }
+    } else if (archStyle === 3) {
+      // Asymmetric twin-wing financial tower with glazed suspended skybridge
+      const wingW = w * 0.42;
+      const hA = h;
+      const hB = h * 0.84;
+      const wingL = new THREE.Mesh(getFacadeBox(wingW, hA, d), mat);
+      wingL.scale.set(wingW, hA, d);
+      wingL.position.set(-w * 0.28, hA * 0.5, 0);
+      group.add(wingL);
+
+      const wingR = new THREE.Mesh(getFacadeBox(wingW, hB, d), mat);
+      wingR.scale.set(wingW, hB, d);
+      wingR.position.set(w * 0.28, hB * 0.5, 0);
+      group.add(wingR);
+
+      // Glazed suspended skybridge (facade glass core + dark structural top/bottom beams)
+      const bridgeY = h * 0.60;
+      const bridgeW = w * 0.26;
+      const bridgeGlass = new THREE.Mesh(getFacadeBox(bridgeW, 3.2, d * 0.58), mat);
+      bridgeGlass.scale.set(bridgeW, 3.2, d * 0.58);
+      bridgeGlass.position.y = bridgeY;
+      group.add(bridgeGlass);
+      for (const sy of [-1.75, 1.75]) {
+        const deck = new THREE.Mesh(unitBox, trimDarkMat);
+        deck.scale.set(bridgeW + 0.3, 0.38, d * 0.62);
+        deck.position.y = bridgeY + sy;
+        group.add(deck);
+      }
+
+      // Slim vertical atrium accent line
       const vertFin = new THREE.Mesh(unitBox, accent);
-      vertFin.scale.set(0.32, h * 0.92, 0.32);
-      vertFin.position.set(0, h * 0.46, d * 0.52);
+      vertFin.scale.set(0.24, h * 0.86, 0.24);
+      vertFin.position.set(0, h * 0.43, d * 0.50);
       group.add(vertFin);
 
       const mast = new THREE.Mesh(unitBox, steelMat);
-      mast.scale.set(0.28, 6.5, 0.28);
-      mast.position.set(-w * 0.28, h + 3.2, 0);
+      mast.scale.set(0.26, 7.2, 0.26);
+      mast.position.set(-w * 0.28, hA + 3.6, 0);
       group.add(mast);
       const bcn = new THREE.Mesh(unitBox, beaconMat);
-      bcn.scale.set(0.5, 0.5, 0.5);
-      bcn.position.set(-w * 0.28, h + 6.6, 0);
+      bcn.scale.set(0.48, 0.48, 0.48);
+      bcn.position.set(-w * 0.28, hA + 7.4, 0);
       group.add(bcn);
     } else if (archStyle === 4) {
-      // Terraced stone/terracotta mid-rise with horizontal projecting balcony slabs!
-      const core = new THREE.Mesh(unitBox, facadeMats[variant % 2 === 0 ? 1 : 4]);
+      // Luxury modern residential tower with floor slabs & translucent glass balcony railings!
+      const coreMat = facadeMats[variant % 2 === 0 ? 4 : 5];
+      const core = new THREE.Mesh(getFacadeBox(w, h, d), coreMat);
       core.scale.set(w, h, d);
       core.position.y = h * 0.5;
       group.add(core);
 
-      const slabs = Math.max(2, Math.floor(h / 5.5));
-      for (let s = 1; s < slabs; s++) {
-        const sy = (s / slabs) * h;
-        const ledge = new THREE.Mesh(unitBox, trimLightMat);
-        ledge.scale.set(w + 1.15, 0.42, d + 1.15);
-        ledge.position.y = sy;
-        group.add(ledge);
+      // Wrap balconies every ~4.6m vertically with slim concrete slab + tinted glass balustrade
+      const stepH = 4.6;
+      const levels = Math.min(9, Math.max(2, Math.floor((h - 4.2) / stepH)));
+      const bw = w + 1.25;
+      const bd = d + 1.25;
+      for (let s = 1; s <= levels; s++) {
+        const sy = 3.8 + s * stepH;
+        if (sy > h - 1.2) break;
+        const slab = new THREE.Mesh(unitBox, trimLightMat);
+        slab.scale.set(bw, 0.30, bd);
+        slab.position.y = sy;
+        group.add(slab);
+
+        // Sleek translucent glass balcony railing around slab perimeter
+        const rail = new THREE.Mesh(unitBox, balconyGlassMat);
+        rail.scale.set(bw - 0.12, 0.85, bd - 0.12);
+        rail.position.y = sy + 0.56;
+        group.add(rail);
       }
-      const parapet = new THREE.Mesh(unitBox, trimDarkMat);
-      parapet.scale.set(w + 0.8, 0.9, d + 0.8);
-      parapet.position.y = h + 0.25;
-      group.add(parapet);
-      addRooftopMechanicals(group, w * 0.72, h, d * 0.72, variant + 2);
+
+      addRooftopStructures(group, w, h, d, variant + 2, false);
     } else {
-      // Contemporary slanted-crown landmark skyscraper
-      const baseH = h * 0.82;
-      const body = new THREE.Mesh(unitBox, mat);
+      // Contemporary slanted-crown landmark glass skyscraper
+      const baseH = h * 0.80;
+      const body = new THREE.Mesh(getFacadeBox(w, baseH, d), mat);
       body.scale.set(w, baseH, d);
       body.position.y = baseH * 0.5;
       group.add(body);
@@ -245,32 +463,72 @@ export function createArchitectureKit() {
       group.add(roof);
 
       const crownLine = new THREE.Mesh(unitBox, accent);
-      crownLine.scale.set(0.45, slopeH + 0.5, d + 0.2);
+      crownLine.scale.set(0.32, slopeH + 0.4, d + 0.18);
       crownLine.position.set(w * 0.49, baseH + slopeH * 0.5, 0);
       group.add(crownLine);
 
+      const crownCap = new THREE.Mesh(unitBox, trimDarkMat);
+      crownCap.scale.set(w * 0.30, 0.65, d + 0.25);
+      crownCap.position.set(w * 0.36, h + 0.1, 0);
+      group.add(crownCap);
+
       const spire = new THREE.Mesh(unitBox, steelMat);
-      spire.scale.set(0.28, 8.0, 0.28);
-      spire.position.set(w * 0.35, h + 4.0, 0);
+      spire.scale.set(0.26, 8.8, 0.26);
+      spire.position.set(w * 0.36, h + 4.4, 0);
       group.add(spire);
+      const bcn = new THREE.Mesh(unitBox, beaconMat);
+      bcn.scale.set(0.48, 0.48, 0.48);
+      bcn.position.set(w * 0.36, h + 9.0, 0);
+      group.add(bcn);
     }
 
+    return group;
+  }
+
+  /**
+   * Ultra-lightweight multi-tier distant skyline tower (2-4 meshes) replacing
+   * flat solid silhouette blocks on the horizon with real stepped glass towers!
+   */
+  function buildSkylineTower(w, h, d, seed = 0) {
+    const group = new THREE.Group();
+    const mat = facadeMats[seed % facadeMats.length];
+    const main = new THREE.Mesh(getFacadeBox(w, h, d), mat);
+    main.scale.set(w, h, d);
+    main.position.y = h * 0.5;
+    group.add(main);
+
+    if (seed % 3 !== 2) {
+      const topH = h * 0.22;
+      const top = new THREE.Mesh(getFacadeBox(w * 0.66, topH, d * 0.66), mat);
+      top.scale.set(w * 0.66, topH, d * 0.66);
+      top.position.y = h + topH * 0.5 - 0.5;
+      group.add(top);
+
+      if (h > 36) {
+        const mast = new THREE.Mesh(unitBox, steelMat);
+        mast.scale.set(0.4, 9.0, 0.4);
+        mast.position.y = h + topH + 3.8;
+        group.add(mast);
+      }
+    }
     return group;
   }
 
   function setEnvironment(cfg) {
     const isSunset = cfg.id === 'sunset';
     for (const fm of facadeMats) {
-      fm.emissiveIntensity = isSunset ? 0.92 : 0.10;
+      fm.emissiveIntensity = isSunset ? 0.92 : 0.08;
     }
-    skyBandCyan.opacity = isSunset ? 0.85 : 0.25;
-    skyBandAmber.opacity = isSunset ? 0.85 : 0.25;
-    lobbyGlowMat.opacity = isSunset ? 0.85 : 0.18;
+    skyBandCyan.opacity = isSunset ? 0.80 : 0.22;
+    skyBandAmber.opacity = isSunset ? 0.80 : 0.22;
+    lobbyGlassMat.emissiveIntensity = isSunset ? 0.82 : 0.06;
+    balconyGlassMat.opacity = isSunset ? 0.48 : 0.58;
   }
 
   return {
     facadeMats,
     buildBuilding,
+    buildSkylineTower,
     setEnvironment,
     trimDarkMat,
     trimLightMat,

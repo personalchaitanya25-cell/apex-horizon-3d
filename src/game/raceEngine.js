@@ -336,12 +336,18 @@ export class RaceController {
       p.stuckTimer = Math.max(0, p.stuckTimer - dt * 1.6);
     }
 
-    // Lateral steering (with natural reverse flip)
-    const maxLat = (11.6 + Math.min(4.6, absKmh * 0.015)) * stats.handling;
+    const handbrake = Boolean(inp.handbrake);
+    if (handbrake && p.speedMs > 5) {
+      p.speedMs = Math.max(5, p.speedMs - 14.0 * dt);
+      p.isBraking = true;
+    }
+
+    // Lateral steering (with handbrake drift bite & natural reverse flip)
+    const maxLat = (11.6 + Math.min(4.6, absKmh * 0.015) + (handbrake ? 5.2 : 0)) * stats.handling;
     const steerScale = Math.min(1, 0.36 + absKmh / 85);
     const dirFlip = isReversing ? -0.65 : 1.0;
     const targetVelD = steer * maxLat * steerScale * dirFlip;
-    const resp = steer !== 0 ? 11.8 * stats.handling : 14.0;
+    const resp = (steer !== 0 ? 11.8 * stats.handling : 14.0) * (handbrake ? 0.65 : 1.0);
     p.velD += (targetVelD - p.velD) * Math.min(1, resp * dt);
     p.d += p.velD * dt;
 
@@ -600,6 +606,31 @@ export class RaceController {
     if (this.phase === 'racing') {
       this.resolveCollisions();
       this.checkLaps();
+      // Slipstream Drafting behind AI opponents ahead on the circuit!
+      const p = this.playerRacer;
+      let drafting = false;
+      if (p.speedMs > 24) {
+        for (const r of this.racers) {
+          if (r.isPlayer) continue;
+          const ds = (r.totalProgress || 0) - (p.totalProgress || 0);
+          if (ds > 5.5 && ds < 24 && Math.abs(r.d - p.d) < 1.95) {
+            drafting = true;
+            break;
+          }
+        }
+      }
+      if (drafting) {
+        p.speedMs = Math.min(p.stats.topSpeed / 3.6 * 1.18, p.speedMs + 5.2 * dt);
+        p.nitro = Math.min(100, p.nitro + 8 * dt);
+        this._draftTimer = (this._draftTimer || 0) + dt;
+        if (this._draftTimer > 0.65 && !this._draftShown) {
+          this._draftShown = true;
+          this.engine.cb.onEvent?.({ type: 'raceCallout', label: 'DRAFTING! +NITRO', points: 0 });
+        }
+      } else {
+        this._draftTimer = 0;
+        this._draftShown = false;
+      }
     }
 
     // 3) Sync 3D meshes, spinning wheels, brake glow & nitro flames
@@ -723,7 +754,7 @@ export class RaceController {
     const speedKmh = p.speedMs * 3.6;
     const { gear, rpmRatio } = this.engine.getGearInfo(speedKmh, p.stats.topSpeed);
 
-    // Project floating AI nameplates into viewport pixel coordinates (hidden during countdown, capped to 4 closest)
+    // Project floating AI nameplates into viewport pixel coords with collision-free vertical nudging!
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const nameplates = [];
@@ -731,24 +762,33 @@ export class RaceController {
       const nearby = this.racers
         .filter((r) => !r.isPlayer)
         .map((r) => ({ r, dist: r.worldPos.distanceTo(p.worldPos) }))
-        .filter((o) => o.dist < 58)
+        .filter((o) => o.dist < 56)
         .sort((a, b) => a.dist - b.dist)
-        .slice(0, 4);
+        .slice(0, 3);
 
       for (const { r, dist } of nearby) {
         this._proj.set(r.worldPos.x, 1.98, r.worldPos.z).project(this.engine.camera);
         if (this._proj.z > -1 && this._proj.z < 1) {
-          const sx = (this._proj.x * 0.5 + 0.5) * vw;
-          const sy = (-this._proj.y * 0.5 + 0.5) * vh;
-          if (sx > -40 && sx < vw + 40 && sy > 52 && sy < vh - 96) {
-            nameplates.push({
-              id: r.id,
-              name: r.name,
-              pos: r.position,
-              x: Math.round(sx),
-              y: Math.round(sy),
-              dist: Math.round(dist)
-            });
+          const sx = Math.max(46, Math.min(vw - 46, (this._proj.x * 0.5 + 0.5) * vw));
+          const sy = Math.max(58, Math.min(vh - 110, (-this._proj.y * 0.5 + 0.5) * vh));
+          nameplates.push({
+            id: r.id,
+            name: r.name,
+            pos: r.position,
+            x: Math.round(sx),
+            y: Math.round(sy),
+            dist: Math.round(dist)
+          });
+        }
+      }
+      // Prevent vertical pile-up when AI cars bunch closely in front
+      nameplates.sort((a, b) => b.y - a.y);
+      for (let i = 0; i < nameplates.length; i++) {
+        for (let j = 0; j < i; j++) {
+          const dx = Math.abs(nameplates[i].x - nameplates[j].x);
+          const dy = Math.abs(nameplates[i].y - nameplates[j].y);
+          if (dx < 82 && dy < 24) {
+            nameplates[i].y = Math.max(56, nameplates[j].y - 25);
           }
         }
       }
@@ -758,6 +798,10 @@ export class RaceController {
       const m = this.circuit.toMinimapXY(r.worldPos);
       return { id: r.id, x: m.x, y: m.y, isPlayer: r.isPlayer, pos: r.position };
     });
+
+    const lapProgress = this.circuit.length > 0
+      ? Math.max(0, Math.min(1, ((Math.max(0, p.totalProgress || 0) % this.circuit.length) / this.circuit.length)))
+      : 0;
 
     this.engine.cb.onRaceHud?.({
       speedKmh: Math.round(speedKmh),
@@ -770,6 +814,7 @@ export class RaceController {
       totalRacers: this.racers.length,
       lap: p.lap,
       totalLaps: this.totalLaps,
+      lapProgress,
       raceTimeMs: this.raceTimeMs,
       nameplates,
       minimapDots,

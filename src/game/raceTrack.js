@@ -314,7 +314,7 @@ export class RaceCircuit {
     this.terrainMat = terrainMat;
     this.root.add(terrain);
 
-    // 2) Curved 4-lane asphalt deck with Sobel normalMap & high-contrast tire-track roughnessMap
+    // 2) Curved 4-lane dark asphalt deck with subtle Sobel normalMap & organic roughnessMap
     const roadTex = createRoadTextures(false);
     roadTex.colorMap.repeat.set(1, 1);
     roadTex.roughMap.repeat.set(1, 1);
@@ -323,10 +323,10 @@ export class RaceCircuit {
       map: roadTex.colorMap,
       roughnessMap: roadTex.roughMap,
       normalMap: roadTex.normalMap,
-      normalScale: new THREE.Vector2(0.30, 0.30),
-      roughness: 0.78,
-      metalness: 0.10,
-      envMapIntensity: 1.35,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.92,
+      metalness: 0.05,
+      envMapIntensity: 0.95,
       color: 0xe6eaf2,
       side: THREE.DoubleSide
     });
@@ -555,7 +555,7 @@ export class RaceCircuit {
           const bw = 14 + Math.random() * 14;
           const bh = 22 + Math.random() * 48;
           const bd = 14 + Math.random() * 14;
-          const variant = (Math.floor(i / 30) * 2 + (side > 0 ? 1 : 0)) % 5;
+          const variant = (Math.floor(i / 30) * 2 + (side > 0 ? 1 : 0)) % 6;
           const archStyle = (Math.floor(i / 30) + (side > 0 ? 3 : 0)) % 6;
           const bGroup = this.archKit.buildBuilding(bw, bh, bd, variant, archStyle);
           bGroup.position.set(bx, -0.1, bz);

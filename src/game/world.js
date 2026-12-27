@@ -39,15 +39,15 @@ export class HighwayWorld {
     this.terrainTex.repeat.set(14, 4);
     this.lampGlowTex = createGlowTexture('rgba(255,220,152,0.95)', 'rgba(255,155,60,0)');
 
-    // True PBR asphalt with tangent-space Sobel normalMap + high-contrast tire-track roughnessMap
+    // Realistic dark PBR asphalt with subtle Sobel normalMap + organic tire-track roughnessMap
     this.roadMat = new THREE.MeshStandardMaterial({
       map: this.roadTexturesOneWay.colorMap,
       roughnessMap: this.roadTexturesOneWay.roughMap,
       normalMap: this.roadTexturesOneWay.normalMap,
-      normalScale: new THREE.Vector2(0.30, 0.30),
-      roughness: 0.78,
-      metalness: 0.10,
-      envMapIntensity: 1.35,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.92,
+      metalness: 0.05,
+      envMapIntensity: 0.95,
       color: 0xe6eaf2
     });
     this.roadMat.map.repeat.set(1, 3);
@@ -102,10 +102,39 @@ export class HighwayWorld {
     this.mountainGroup = this.buildMountainsAndHorizon();
     this.scene.add(this.mountainGroup);
 
-    // Shared palm geometry so all chunks draw fast on mobile
-    this.palmTrunkGeo = new THREE.CylinderGeometry(0.13, 0.25, 1, 7);
-    this.palmFrondA = new THREE.BoxGeometry(0.42, 0.05, 1.6);
-    this.palmFrondB = new THREE.BoxGeometry(0.28, 0.04, 1.4);
+    // Shared palm geometry so all chunks draw fast on mobile (curved tapered fronds!)
+    this.palmTrunkGeo = new THREE.CylinderGeometry(0.11, 0.24, 1, 7);
+    this.palmFrondGeo = (() => {
+      const segs = 5;
+      const pos = [];
+      const idx = [];
+      const widths = [0.16, 0.36, 0.40, 0.26, 0.12, 0.0];
+      const len = 3.05;
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs;
+        const z = t * len;
+        const y = Math.sin(t * Math.PI * 0.85) * 0.62 - t * t * 1.15;
+        const hw = widths[s];
+        const vDip = hw * 0.28;
+        pos.push(-hw, y - vDip, z);
+        pos.push(0, y + 0.05, z);
+        pos.push(hw, y - vDip, z);
+      }
+      for (let s = 0; s < segs; s++) {
+        const b = s * 3;
+        idx.push(b, b + 3, b + 1, b + 1, b + 3, b + 4);
+        idx.push(b + 1, b + 4, b + 2, b + 2, b + 4, b + 5);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    })();
+    this.foliageMat.side = THREE.DoubleSide;
+    this.foliageAltMat.side = THREE.DoubleSide;
+    this.coconutGeo = new THREE.DodecahedronGeometry(0.14, 0);
+    this.coconutMat = new THREE.MeshStandardMaterial({ color: 0x4f3620, roughness: 0.92 });
 
     this.buildChunks();
     this.setEnvironment('sunset');
@@ -136,16 +165,16 @@ export class HighwayWorld {
       peak.rotation.y = Math.random() * Math.PI;
       group.add(peak);
     }
-    // Distant downtown skyline silhouette towers straight ahead framing the vanishing point
-    const silBox = new THREE.BoxGeometry(1, 1, 1);
+    // Distant downtown skyline stepped glass towers straight ahead framing the vanishing point
     for (let i = 0; i < 20; i++) {
       const ang = -Math.PI * 0.85 + (i / 19) * Math.PI * 0.70;
-      const dist = 215 + (i % 3) * 18;
-      const tw = 12 + (i % 4) * 5;
-      const th = 22 + ((i * 17) % 46);
-      const tMesh = new THREE.Mesh(silBox, this.skylineSilMat);
-      tMesh.scale.set(tw, th, 14);
-      tMesh.position.set(Math.cos(ang) * dist, th * 0.5 - 1, Math.sin(ang) * dist);
+      const dist = 212 + (i % 3) * 18;
+      const tw = 14 + (i % 4) * 5;
+      const th = 24 + ((i * 19) % 52);
+      const td = 14 + (i % 3) * 4;
+      const tMesh = this.archKit.buildSkylineTower(tw, th, td, i);
+      tMesh.position.set(Math.cos(ang) * dist, -1, Math.sin(ang) * dist);
+      tMesh.rotation.y = (i % 3 - 1) * 0.14;
       group.add(tMesh);
     }
     return group;
@@ -162,20 +191,21 @@ export class HighwayWorld {
     tree.add(trunk);
 
     const crown = new THREE.Group();
-    crown.position.set(Math.sin(lean) * -h * 0.5, h, 0);
-    const frondMat = Math.random() > 0.5 ? this.foliageMat : this.foliageAltMat;
-    for (let i = 0; i < 7; i++) {
-      const yaw = (i * Math.PI * 2) / 7 + Math.random() * 0.14;
-      const pivot = new THREE.Group();
-      pivot.rotation.y = yaw;
-      const seg1 = new THREE.Mesh(this.palmFrondA, frondMat);
-      seg1.position.set(0, 0.18, 0.74);
-      seg1.rotation.x = -0.22;
-      const seg2 = new THREE.Mesh(this.palmFrondB, frondMat);
-      seg2.position.set(0, -0.20, 2.02);
-      seg2.rotation.x = 0.48;
-      pivot.add(seg1, seg2);
-      crown.add(pivot);
+    crown.position.set(Math.sin(lean) * -h * 0.5, h - 0.08, 0);
+    for (let i = 0; i < 8; i++) {
+      const yaw = (i * Math.PI * 2) / 8 + Math.random() * 0.14;
+      const leaf = new THREE.Mesh(this.palmFrondGeo, i % 2 === 0 ? this.foliageMat : this.foliageAltMat);
+      leaf.rotation.y = yaw;
+      leaf.rotation.x = i % 2 === 0 ? -0.14 : 0.08;
+      const ls = 0.86 + Math.random() * 0.24;
+      leaf.scale.set(ls, ls, ls);
+      crown.add(leaf);
+    }
+    for (let c = 0; c < 3; c++) {
+      const nut = new THREE.Mesh(this.coconutGeo, this.coconutMat);
+      const a = (c / 3) * Math.PI * 2;
+      nut.position.set(Math.cos(a) * 0.2, -0.16, Math.sin(a) * 0.2);
+      crown.add(nut);
     }
     tree.add(crown);
     return tree;
@@ -322,10 +352,10 @@ export class HighwayWorld {
       // 6 genuinely distinct modern architectural skyscraper styles flanking the highway!
       for (const side of [-1, 1]) {
         for (let b = 0; b < 2; b++) {
-          const bw = 11 + Math.random() * 10;
-          const bh = 18 + Math.random() * 42;
+          const bw = 11 + Math.random() * 11;
+          const bh = 16 + Math.random() * 50;
           const bd = 12 + Math.random() * 12;
-          const variant = (i * 3 + b * 2 + (side > 0 ? 1 : 0)) % 5;
+          const variant = (i * 3 + b * 2 + (side > 0 ? 1 : 0)) % 6;
           const archStyle = (i * 2 + b + (side > 0 ? 3 : 0)) % 6;
           const bGroup = this.archKit.buildBuilding(bw, bh, bd, variant, archStyle);
           const bx = side * (FULL_DECK_WIDTH * 0.5 + 18 + Math.random() * 18);
@@ -341,8 +371,72 @@ export class HighwayWorld {
         chunk.add(gantry);
       }
 
+      // Lightweight roadside props: striped safety cones & yellow/black chevron hazard sign!
+      if (i % 2 === 0) {
+        const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a18, roughness: 0.65 });
+        const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const coneGeo = new THREE.ConeGeometry(0.22, 0.62, 6);
+        const bandGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.12, 6);
+        const side = (i % 4 === 0) ? 1 : -1;
+        const baseX = side * (FULL_DECK_WIDTH * 0.5 + 1.4);
+        for (let c = 0; c < 3; c++) {
+          const cg = new THREE.Group();
+          const cone = new THREE.Mesh(coneGeo, coneMat);
+          cone.position.y = 0.31;
+          const band = new THREE.Mesh(bandGeo, stripeMat);
+          band.position.y = 0.34;
+          cg.add(cone, band);
+          cg.position.set(baseX, 0, -14 + c * 3.4);
+          chunk.add(cg);
+        }
+
+        // Yellow/black chevron directional warning board on steel post
+        const chevPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), this.poleMat);
+        chevPost.position.set(baseX + side * 0.45, 1.1, -2.5);
+        chunk.add(chevPost);
+        if (!this.chevronTex) {
+          const cc = document.createElement('canvas');
+          cc.width = 128; cc.height = 64;
+          const cctx = cc.getContext('2d');
+          cctx.fillStyle = '#ffbe0b';
+          cctx.fillRect(0, 0, 128, 64);
+          cctx.fillStyle = '#161a22';
+          for (let cx = -16; cx < 128; cx += 36) {
+            cctx.beginPath();
+            cctx.moveTo(cx, 0);
+            cctx.lineTo(cx + 18, 0);
+            cctx.lineTo(cx + 34, 32);
+            cctx.lineTo(cx + 18, 64);
+            cctx.lineTo(cx, 64);
+            cctx.lineTo(cx + 16, 32);
+            cctx.closePath();
+            cctx.fill();
+          }
+          this.chevronTex = new THREE.CanvasTexture(cc);
+          this.chevronTex.colorSpace = THREE.SRGBColorSpace;
+        }
+        const chevBoard = new THREE.Mesh(
+          new THREE.BoxGeometry(1.45, 0.72, 0.08),
+          new THREE.MeshBasicMaterial({ map: this.chevronTex })
+        );
+        chevBoard.position.set(baseX + side * 0.45, 2.15, -2.5);
+        chevBoard.rotation.y = side * -0.18;
+        chunk.add(chevBoard);
+      }
+
       this.scene.add(chunk);
       this.chunks.push(chunk);
+    }
+  }
+
+  setQuality(quality = 'medium') {
+    this.quality = quality;
+    const isPotato = quality === 'potato';
+    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.42, isPotato ? 0.0 : 0.42);
+    if (isPotato && this._envRT) {
+      this.scene.environment = null;
+    } else if (!isPotato && this._envRT) {
+      this.scene.environment = this._envRT.texture;
     }
   }
 
@@ -362,26 +456,48 @@ export class HighwayWorld {
     const cfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
     this.envId = cfg.id;
     const isSunset = cfg.id === 'sunset';
+    const isDesert = cfg.id === 'desert';
+    const isSnow = cfg.id === 'snow';
 
-    // Update GLSL sky dome uniforms + equirectangular PMREM reflection map for glossy car paint!
+    // Update GLSL sky dome uniforms + equirectangular PMREM reflection map (skipped on Potato!)
     syncSkyUniforms(this.skyMat, cfg);
-    const skyTex = createSkyTexture(cfg);
-    const envRT = this.pmrem.fromEquirectangular(skyTex);
-    skyTex.dispose();
-    if (this._envRT) this._envRT.dispose();
-    this._envRT = envRT;
-    this.scene.environment = envRT.texture;
+    if (this.quality !== 'potato') {
+      const skyTex = createSkyTexture(cfg);
+      const envRT = this.pmrem.fromEquirectangular(skyTex);
+      skyTex.dispose();
+      if (this._envRT) this._envRT.dispose();
+      this._envRT = envRT;
+      this.scene.environment = envRT.texture;
+    } else {
+      this.scene.environment = null;
+    }
 
     // Smooth atmospheric exponential fog matching exact sky horizon color
     this.scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity || 0.0028);
     this.renderer.toneMappingExposure = cfg.exposure;
 
-    // Neutral readable surface tints (no crushed double-darkening!)
+    // Environment-matched terrain, mountain, foliage & skyline tints
     this.roadMat.color.setHex(cfg.roadTint);
     this.groundMat.color.setHex(cfg.grassTint);
-    this.rockMat.color.setHex(isSunset ? 0x4b4254 : 0x627c8c);
-    this.rockFarMat.color.setHex(isSunset ? 0x735262 : 0x8aa8bc);
-    this.skylineSilMat.color.setHex(isSunset ? 0x3b3148 : 0x7898b0);
+    if (isDesert) {
+      this.rockMat.color.setHex(0xb8663a);
+      this.rockFarMat.color.setHex(0xd48e5e);
+      this.foliageMat.color.setHex(0x4b743c);
+      this.foliageAltMat.color.setHex(0x648444);
+      this.skylineSilMat.color.setHex(0x9a6d52);
+    } else if (isSnow) {
+      this.rockMat.color.setHex(0xd8e6f4);
+      this.rockFarMat.color.setHex(0xeaf2fa);
+      this.foliageMat.color.setHex(0x2d5b54);
+      this.foliageAltMat.color.setHex(0x3f7068);
+      this.skylineSilMat.color.setHex(0x9bb2c8);
+    } else {
+      this.rockMat.color.setHex(isSunset ? 0x4b4254 : 0x627c8c);
+      this.rockFarMat.color.setHex(isSunset ? 0x735262 : 0x8aa8bc);
+      this.foliageMat.color.setHex(0x2b6e44);
+      this.foliageAltMat.color.setHex(0x38824e);
+      this.skylineSilMat.color.setHex(isSunset ? 0x3b3148 : 0x7898b0);
+    }
 
     // Street lamp glow sprites & 6-style architecture lighting
     for (const m of this.lampGlowMats) {

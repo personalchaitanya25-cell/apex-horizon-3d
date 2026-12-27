@@ -32,7 +32,18 @@ import {
 import { createWaterShaderMaterial, syncWaterUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
 import { buildSportsCar } from './carBuilder.js';
-import { buildTrafficVehicle } from './trafficBuilder.js';
+import { buildTrafficVehicle, buildParkedVehicle } from './trafficBuilder.js';
+import { buildHumanNPC, animateHumanNPC } from './npcBuilder.js';
+import {
+  buildPetrolStation,
+  buildServiceGarage,
+  buildBusStop,
+  buildStorefrontRow,
+  buildParkBench,
+  buildParkingLotPad,
+  buildStreetSign,
+  buildResidentialHouse
+} from './cityProps.js';
 import { ENVIRONMENTS, getCarById, getPaintById, getEffectiveCarStats } from './data.js';
 
 export class OpenWorldController {
@@ -126,12 +137,14 @@ export class OpenWorldController {
       hill.position.set(Math.cos(ang) * dist, 10, Math.sin(ang) * dist);
       this.root.add(hill);
     }
+    // Shared modern architecture kit (reused for both skyline horizon & downtown blocks)
+    this.archKit = createArchitectureKit();
     for (let i = 0; i < 16; i++) {
       const ang = -Math.PI * 0.8 + (i / 15) * Math.PI * 1.4;
-      const sil = new THREE.Mesh(unitBox, silBoxMat);
-      const sh = 24 + ((i * 19) % 44);
-      sil.scale.set(16 + (i % 3) * 6, sh, 16);
-      sil.position.set(Math.cos(ang) * 238, sh * 0.5 - 2, Math.sin(ang) * 225);
+      const sh = 26 + ((i * 19) % 48);
+      const sw = 16 + (i % 3) * 6;
+      const sil = this.archKit.buildSkylineTower(sw, sh, 16, i);
+      sil.position.set(Math.cos(ang) * 238, -2, Math.sin(ang) * 225);
       this.root.add(sil);
     }
 
@@ -188,10 +201,10 @@ export class OpenWorldController {
       map: cityMaps.colorMap,
       roughnessMap: cityMaps.roughMap,
       normalMap: cityMaps.normalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      roughness: 0.78,
-      metalness: 0.10,
-      envMapIntensity: 1.3,
+      normalScale: new THREE.Vector2(0.40, 0.40),
+      roughness: 0.92,
+      metalness: 0.05,
+      envMapIntensity: 0.95,
       color: 0xe6eaf2
     });
 
@@ -216,10 +229,10 @@ export class OpenWorldController {
         map: texClone,
         roughnessMap: roughClone,
         normalMap: normClone,
-        normalScale: new THREE.Vector2(0.28, 0.28),
-        roughness: 0.78,
-        metalness: 0.10,
-        envMapIntensity: 1.3,
+        normalScale: new THREE.Vector2(0.40, 0.40),
+        roughness: 0.92,
+        metalness: 0.05,
+        envMapIntensity: 0.95,
         color: seg.kind === 'highway' ? 0xe0e6f0 : 0xe8edf5
       });
 
@@ -231,12 +244,12 @@ export class OpenWorldController {
       this.root.add(roadMesh);
     }
 
-    // Readable intersection asphalt patches + crisp 4-way zebra crosswalks
+    // Matching dark asphalt intersection patches + crisp 4-way zebra crosswalks
     const asphaltPlain = new THREE.MeshStandardMaterial({
-      color: 0x3b414e,
-      roughness: 0.68,
-      metalness: 0.12,
-      envMapIntensity: 1.35
+      color: 0x232831,
+      roughness: 0.80,
+      metalness: 0.06,
+      envMapIntensity: 0.95
     });
     const crosswalkMat = new THREE.MeshBasicMaterial({
       map: createCrosswalkTexture(),
@@ -455,11 +468,10 @@ export class OpenWorldController {
       this.root.add(tr, cn1, cn2);
     }
 
-    // 5) 6-Style Varied Modern Architecture Downtown & Waterfront Towers (replaces ALL flat boxes!)
-    this.archKit = createArchitectureKit();
+    // 5) 6-Style Varied Modern Architecture Downtown & Waterfront Towers (reusing shared archKit!)
     for (let bi = 0; bi < BUILDINGS.length; bi++) {
       const b = BUILDINGS[bi];
-      const bGroup = this.archKit.buildBuilding(b.w, b.h, b.d, b.variant % 5, bi % 6);
+      const bGroup = this.archKit.buildBuilding(b.w, b.h, b.d, (b.variant + bi) % 6, bi % 6);
       bGroup.position.set(b.x, -0.05, b.z);
       this.root.add(bGroup);
     }
@@ -555,36 +567,248 @@ export class OpenWorldController {
       this.coins.push({ group: g, mesh, x: cPos.x, z: cPos.z, baseY, respawnTimer: 0 });
     }
 
-    // 10) Lightweight decorative walking pedestrians around Central Park & Downtown sidewalks
-    const pedGeo = new THREE.CapsuleGeometry(0.28, 0.85, 4, 6);
-    const pedColors = [0xe8f1f8, 0x00d8f5, 0xffb300, 0xff5a5f, 0x2ecc71];
-    const pedPaths = [
-      { x1: -62, z1: 18, x2: -22, z2: 18 },
+    // 10) Living Open World Locations & Street Props (Petrol Station, Service Garage, Shopping Street, Bus Stops, Parking Lots, Benches, Residential, Signs)
+    const fuelStation = buildPetrolStation();
+    fuelStation.position.set(-126, 0, -122);
+    this.root.add(fuelStation);
+
+    const garage = buildServiceGarage();
+    garage.position.set(-126, 0, 122);
+    garage.rotation.y = Math.PI;
+    this.root.add(garage);
+
+    // Shopping Street concrete sidewalks flanking Main Avenue (so shops, bus stop & shoppers sit on real pavement!)
+    const swTex = createSidewalkTexture();
+    swTex.repeat.set(2, 18);
+    const swMat = new THREE.MeshStandardMaterial({ map: swTex, color: 0xdce2ea, roughness: 0.84 });
+    for (const [swX, swZ, swLen] of [
+      [12.2, 42, 62],  // East Shopping Street South (STYLE/MARKET + Bus Stop)
+      [12.2, -42, 62], // East Shopping Street North (CAFE/TECH)
+      [-12.2, -42, 62] // West Downtown Sidewalk North
+    ]) {
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.12, swLen), swMat);
+      sw.position.set(swX, -0.04, swZ);
+      sw.receiveShadow = true;
+      this.root.add(sw);
+    }
+
+    // Shopping Street Storefronts right along Main Avenue (visible immediately from player spawn!)
+    const shopDefs = [
+      { x: 18.5, z: -48, ry: -Math.PI / 2, label: 'CAFE',   color: 0xff6b35 },
+      { x: 18.5, z: -36, ry: -Math.PI / 2, label: 'TECH',   color: 0x00b4d8 },
+      { x: 18.5, z: 36,  ry: -Math.PI / 2, label: 'STYLE',  color: 0xe63946 },
+      { x: 18.5, z: 48,  ry: -Math.PI / 2, label: 'MARKET', color: 0x2a9d8f }
+    ];
+    for (const sh of shopDefs) {
+      const store = buildStorefrontRow(sh.label, sh.color);
+      store.position.set(sh.x, 0, sh.z);
+      store.rotation.y = sh.ry;
+      this.root.add(store);
+    }
+
+    // 3 Glass Bus Stop Shelters at key avenues (with waiting NPCs!)
+    const busStops = [
+      { x: 10.2,  z: 22,  ry: -Math.PI / 2 },
+      { x: -73.8, z: -42, ry: -Math.PI / 2 },
+      { x: -42,   z: 73.2, ry: 0 }
+    ];
+    for (const bs of busStops) {
+      const shelter = buildBusStop();
+      shelter.position.set(bs.x, 0, bs.z);
+      shelter.rotation.y = bs.ry;
+      this.root.add(shelter);
+    }
+
+    // Central Park wooden benches facing the fountain plaza
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.25;
+      const bench = buildParkBench();
+      bench.position.set(FOUNTAIN.x + Math.cos(ang) * 14.5, 0, FOUNTAIN.z + Math.sin(ang) * 14.5);
+      bench.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang));
+      this.root.add(bench);
+    }
+
+    // Marked Asphalt Parking Lots + Parked Vehicles (zero headlight sprite overhead!)
+    const parkLots = [
+      { x: 204, z: 0,   w: 14, d: 24, ry: Math.PI / 2, stalls: 5 },
+      { x: -42, z: 100, w: 22, d: 11, ry: 0,           stalls: 5 }
+    ];
+    for (const pl of parkLots) {
+      const pad = buildParkingLotPad(pl.w, pl.d, pl.stalls);
+      pad.position.set(pl.x, 0.03, pl.z);
+      pad.rotation.z = pl.ry;
+      this.root.add(pad);
+    }
+
+    const parkedDefs = [
+      // At Petrol Station fuel bays
+      { x: -129.2, z: -119.5, ry: Math.PI / 2, type: 'sedan' },
+      { x: -122.8, z: -119.5, ry: Math.PI / 2, type: 'suv' },
+      // At Service Garage apron
+      { x: -120.5, z: 115, ry: 0, type: 'sports' },
+      { x: -131.5, z: 115, ry: 0.15, type: 'motorcycle' },
+      // At East Coastal Parking Lot
+      { x: 204, z: -8, ry: Math.PI / 2, type: 'sports' },
+      { x: 204, z: -3, ry: Math.PI / 2, type: 'suv' },
+      { x: 204, z: 2,  ry: Math.PI / 2, type: 'sedan' },
+      { x: 204, z: 7,  ry: Math.PI / 2, type: 'motorcycle' },
+      // At Central Park South Parking Lot
+      { x: -49, z: 100, ry: 0, type: 'hatch' },
+      { x: -44, z: 100, ry: 0, type: 'sports' },
+      { x: -39, z: 100, ry: 0, type: 'sedan' },
+      { x: -34, z: 100, ry: 0, type: 'suv' }
+    ];
+    for (const pk of parkedDefs) {
+      const v = buildParkedVehicle(pk.type);
+      v.group.position.set(pk.x, 0, pk.z);
+      v.group.rotation.y = pk.ry;
+      this.root.add(v.group);
+    }
+
+    // Cozy Residential Townhouses along far west & coastal neighborhoods
+    const houseDefs = [
+      { x: -188, z: -112, ry: Math.PI / 2, wall: 0xd8cec0, roof: 0x7c3e32 },
+      { x: -188, z: -134, ry: Math.PI / 2, wall: 0xe6dfd3, roof: 0x455a6e },
+      { x: -188, z: 112,  ry: Math.PI / 2, wall: 0xd1d8dc, roof: 0x6b3a2e },
+      { x: -188, z: 134,  ry: Math.PI / 2, wall: 0xe2d2bd, roof: 0x3b4e44 }
+    ];
+    for (const hd of houseDefs) {
+      const h = buildResidentialHouse(hd.wall, hd.roof);
+      h.position.set(hd.x, 0, hd.z);
+      h.rotation.y = hd.ry;
+      this.root.add(h);
+    }
+
+    // Street Signs (STOP, SPEED 60, PARKING)
+    const signDefs = [
+      { x: 9.8,  z: 9.8,   ry: 0, kind: 'stop' },
+      { x: -9.8, z: -9.8,  ry: Math.PI, kind: 'stop' },
+      { x: 9.8,  z: -74,   ry: 0, kind: 'speed' },
+      { x: 176,  z: -24,   ry: -Math.PI / 2, kind: 'speed' },
+      { x: 196,  z: -14,   ry: -Math.PI / 2, kind: 'parking' },
+      { x: -54,  z: 94,    ry: 0, kind: 'parking' }
+    ];
+    for (const sd of signDefs) {
+      const sg = buildStreetSign(sd.kind);
+      sg.position.set(sd.x, 0, sd.z);
+      sg.rotation.y = sd.ry;
+      this.root.add(sg);
+    }
+
+    // 11) Realistic Articulated Human NPCs (Sidewalk Walkers, Crosswalk Crossers, Bus Stop Waiters, Park & Café Hangouts!)
+    const propCycle = ['none', 'bag', 'none', 'coffee', 'backpack', 'none'];
+    const addNpc = (cfg, seed) => {
+      const prop = cfg.prop || propCycle[seed % propCycle.length];
+      const npc = buildHumanNPC(seed, prop);
+      npc.root.position.set(cfg.x, 0, cfg.z);
+      if (cfg.yaw !== undefined) npc.root.rotation.y = cfg.yaw;
+      this.root.add(npc.root);
+      this.pedestrians.push({
+        npc,
+        kind: cfg.kind, // 'walk' | 'cross' | 'idle'
+        path: cfg.path || null,
+        inter: cfg.inter || null,
+        axis: cfg.axis || 'ew',
+        baseX: cfg.x,
+        baseZ: cfg.z,
+        x: cfg.x,
+        z: cfg.z,
+        yaw: cfg.yaw || 0,
+        t: cfg.t ?? Math.random(),
+        dir: cfg.dir ?? (Math.random() > 0.5 ? 1 : -1),
+        speed: cfg.speed ?? (0.06 + (seed % 4) * 0.015),
+        phase: seed * 1.13,
+        fleeOffset: 0
+      });
+    };
+
+    let npcSeed = 1;
+    // Sidewalk shoppers & city walkers
+    const walkPaths = [
+      { x1: 12.2, z1: -62, x2: 12.2, z2: -14 }, // Shopping Street North (CAFE/TECH)
+      { x1: 12.2, z1: 16,  x2: 12.2, z2: 64 },  // Shopping Street South (STYLE/MARKET)
+      { x1: -12.2, z1: -64, x2: -12.2, z2: -16 },
+      { x1: -62, z1: 18, x2: -22, z2: 18 },     // Central Park walkways
       { x1: -62, z1: 66, x2: -22, z2: 66 },
       { x1: -62, z1: 22, x2: -62, z2: 62 },
       { x1: -22, z1: 22, x2: -22, z2: 62 },
-      { x1: 12,  z1: -68, x2: 12, z2: -16 },
-      { x1: 12,  z1: 16,  x2: 12, z2: 68 }
+      { x1: 108, z1: -66, x2: 108, z2: 66 },    // Waterfront Boardwalk Promenade!
+      { x1: 165, z1: -62, x2: 165, z2: 62 }     // East Bay Promenade!
     ];
-    for (let i = 0; i < 12; i++) {
-      const p = pedPaths[i % pedPaths.length];
-      const mat = new THREE.MeshStandardMaterial({ color: pedColors[i % pedColors.length], roughness: 0.7 });
-      const mesh = new THREE.Mesh(pedGeo, mat);
-      this.root.add(mesh);
-      this.pedestrians.push({
-        mesh, path: p, t: Math.random(), dir: Math.random() > 0.5 ? 1 : -1, speed: 0.08 + Math.random() * 0.05
-      });
+    for (const p of walkPaths) {
+      for (let k = 0; k < 3; k++) {
+        const t = (k + 0.3) / 3;
+        addNpc({
+          kind: 'walk',
+          path: p,
+          x: p.x1 + (p.x2 - p.x1) * t,
+          z: p.z1 + (p.z2 - p.z1) * t,
+          t,
+          dir: k % 2 === 0 ? 1 : -1,
+          speed: 0.042 + (npcSeed % 3) * 0.014,
+          prop: p.x1 > 10 ? (k === 1 ? 'bag' : 'none') : undefined
+        }, npcSeed++);
+      }
     }
 
-    // 11) Intelligent Civilian Traffic Pool (14 cars patrolling the city + bridges + highway!)
-    const types = ['sedan', 'hatch', 'suv', 'sedan', 'truck', 'bus', 'hatch'];
-    for (let i = 0; i < 14; i++) {
+    // Signal-aware Zebra Crosswalk Pedestrians (wait for red car signal before crossing!)
+    const crossDefs = [
+      { inter: SIGNAL_INTERSECTIONS[4], path: { x1: -10.5, z1: -7.2, x2: 10.5, z2: -7.2 }, axis: 'ns' },
+      { inter: SIGNAL_INTERSECTIONS[4], path: { x1: -7.2, z1: -10.5, x2: -7.2, z2: 10.5 }, axis: 'ew' },
+      { inter: SIGNAL_INTERSECTIONS[7], path: { x1: -10.5, z1: 76.8, x2: 10.5, z2: 76.8 }, axis: 'ns' },
+      { inter: SIGNAL_INTERSECTIONS[1], path: { x1: -10.5, z1: -76.8, x2: 10.5, z2: -76.8 }, axis: 'ns' }
+    ];
+    for (const cd of crossDefs) {
+      for (let k = 0; k < 2; k++) {
+        addNpc({
+          kind: 'cross',
+          inter: cd.inter,
+          axis: cd.axis,
+          path: cd.path,
+          x: cd.path.x1,
+          z: cd.path.z1,
+          t: k * 0.9,
+          dir: k === 0 ? 1 : -1,
+          speed: 0.16
+        }, npcSeed++);
+      }
+    }
+
+    // Bus Stop waiters + Café shoppers + Park fountain hangouts (idle breathing & looking around!)
+    const idleSpots = [
+      { x: 10.1, z: 21.3, yaw: -Math.PI / 2, prop: 'backpack' },
+      { x: 10.1, z: 22.8, yaw: -Math.PI / 2, prop: 'coffee' },
+      { x: -73.7, z: -42.5, yaw: -Math.PI / 2, prop: 'bag' },
+      { x: -41.4, z: 73.0, yaw: 0, prop: 'none' },
+      { x: -43.0, z: 73.0, yaw: 0.3, prop: 'coffee' },
+      { x: 14.5, z: -47.5, yaw: -Math.PI / 2, prop: 'coffee' },
+      { x: 14.5, z: 36.2, yaw: -Math.PI / 2, prop: 'bag' },
+      { x: -42 + 12, z: 42 + 2, yaw: -Math.PI / 2, prop: 'none' },
+      { x: -42 - 12, z: 42 - 3, yaw: Math.PI / 2, prop: 'coffee' },
+      { x: -126, z: -116, yaw: 0, prop: 'none' }, // Petrol station attendant!
+      { x: -126, z: 118, yaw: Math.PI, prop: 'none' } // Garage mechanic!
+    ];
+    for (const sp of idleSpots) {
+      addNpc({ kind: 'idle', ...sp }, npcSeed++);
+    }
+
+    // 12) Intelligent Civilian Traffic Pool (20 vehicles: sedans, hatchbacks, SUVs, sports cars, motorcycles, trucks & buses!)
+    const types = [
+      'sedan', 'motorcycle', 'suv', 'sports', 'hatch',
+      'truck', 'motorcycle', 'bus', 'sedan', 'sports',
+      'suv', 'motorcycle', 'hatch', 'sedan', 'truck',
+      'sports', 'motorcycle', 'bus', 'suv', 'sedan'
+    ];
+    for (let i = 0; i < 20; i++) {
       const loop = TRAFFIC_LOOPS[i % TRAFFIC_LOOPS.length];
       const vType = types[i % types.length];
       const veh = buildTrafficVehicle(vType);
       this.root.add(veh.group);
       const startSeg = i % loop.length;
-      const frac = (i % 2 === 0) ? 0.25 : 0.65;
+      const frac = (i % 3) * 0.3 + 0.15;
+      const maxSpd = vType === 'bus' || vType === 'truck'
+        ? 12.2
+        : (vType === 'motorcycle' ? 20.5 : (vType === 'sports' ? 21.5 : 15.2 + (i % 4) * 1.5));
       this.civilians.push({
         veh,
         loop,
@@ -592,7 +816,7 @@ export class OpenWorldController {
         segT: frac,
         x: 0, z: 0, y: 0, yaw: 0,
         speedMs: 0,
-        maxSpeedMs: vType === 'bus' || vType === 'truck' ? 12.5 : (15 + (i % 4) * 1.8),
+        maxSpeedMs: maxSpd,
         wheelSpin: 0,
         halfL: veh.halfL
       });
@@ -610,6 +834,8 @@ export class OpenWorldController {
   setEnvironment(cfg) {
     if (!this.built) return;
     const isSunset = cfg.id === 'sunset';
+    const isDesert = cfg.id === 'desert';
+    const isSnow = cfg.id === 'snow';
     this.terrainMat.color.setHex(cfg.grassTint);
     for (const m of this.lampGlowMats) {
       m.opacity = cfg.lampGlow ? 0.62 : 0.0;
@@ -618,10 +844,10 @@ export class OpenWorldController {
       this.archKit.setEnvironment(cfg);
     }
     if (this.hillMat) {
-      this.hillMat.color.setHex(isSunset ? 0x4b4254 : 0x627c8c);
+      this.hillMat.color.setHex(isDesert ? 0xb8663a : (isSnow ? 0xd8e6f4 : (isSunset ? 0x4b4254 : 0x627c8c)));
     }
     if (this.silBoxMat) {
-      this.silBoxMat.color.setHex(isSunset ? 0x3b3148 : 0x7898b0);
+      this.silBoxMat.color.setHex(isDesert ? 0x9a6d52 : (isSnow ? 0x9bb2c8 : (isSunset ? 0x3b3148 : 0x7898b0)));
     }
     if (this.waterMat) {
       syncWaterUniforms(this.waterMat, cfg);
@@ -804,11 +1030,16 @@ export class OpenWorldController {
     const speedKmh = this.speedMs * 3.6;
     const absKmh = Math.abs(speedKmh);
     const isReversing = this.speedMs < -0.5;
-    this.isBraking = brake && this.speedMs > 2.0;
+    const handbrake = Boolean(inp.handbrake);
+    if (handbrake && this.speedMs > 3) {
+      this.speedMs = Math.max(3, this.speedMs - 16 * dt);
+      if (Math.random() < 0.65) this.engine.spawnSmoke(this.px, 0.25, this.pz, 1.05);
+    }
+    this.isBraking = (brake || handbrake) && this.speedMs > 2.0;
 
-    // True 360° Ackermann-style steering turning rate
+    // True 360° Ackermann-style steering turning rate (with snappy Handbrake drift bite!)
     this.steerAngle += (steer - this.steerAngle) * Math.min(1, 10.5 * dt);
-    const turnSpeed = (1.55 + 0.55 * stats.handling) * Math.min(1, absKmh / 24) * (1.0 - Math.min(0.45, absKmh / 360));
+    const turnSpeed = (1.55 + 0.55 * stats.handling) * (handbrake ? 1.62 : 1.0) * Math.min(1, absKmh / 24) * (1.0 - Math.min(0.45, absKmh / 360));
     const dirSign = isReversing ? -1 : 1;
     this.heading -= this.steerAngle * turnSpeed * dirSign * dt;
 
@@ -889,7 +1120,13 @@ export class OpenWorldController {
   }
 
   updateCivilians(dt) {
-    for (const c of this.civilians) {
+    const q = this.engine.save?.settings?.quality || 'medium';
+    const maxCiv = q === 'potato' ? 10 : (q === 'low' ? 14 : this.civilians.length);
+    for (let ci = 0; ci < this.civilians.length; ci++) {
+      const c = this.civilians[ci];
+      const active = ci < maxCiv;
+      c.veh.group.visible = active;
+      if (!active) continue;
       const a = c.loop[c.segIdx];
       const b = c.loop[(c.segIdx + 1) % c.loop.length];
       const dx = b.x - a.x;
@@ -1001,14 +1238,100 @@ export class OpenWorldController {
       tl.ewMat.color.setHex(ew === 'green' ? 0x10d884 : (ew === 'amber' ? 0xffb300 : 0xff3b5c));
     }
 
-    // Walking pedestrians
-    for (const ped of this.pedestrians) {
-      ped.t += ped.dir * ped.speed * dt;
-      if (ped.t > 1) { ped.t = 1; ped.dir = -1; }
-      else if (ped.t < 0) { ped.t = 0; ped.dir = 1; }
-      const x = ped.path.x1 + (ped.path.x2 - ped.path.x1) * ped.t;
-      const z = ped.path.z1 + (ped.path.z2 - ped.path.z1) * ped.t;
-      ped.mesh.position.set(x, 0.72 + Math.abs(Math.sin(this.time * 8 + ped.t * 20)) * 0.06, z);
+    // Realistic Animated Human NPCs (density-scaled & distance-culled for mobile FPS!)
+    const q = this.engine.save?.settings?.quality || 'medium';
+    const maxNpc = q === 'potato' ? 18 : (q === 'low' ? 28 : this.pedestrians.length);
+    const hideDistSq = q === 'potato' ? 115 * 115 : 165 * 165;
+    const animDistSq = q === 'potato' ? 68 * 68 : 112 * 112;
+
+    for (let pi = 0; pi < this.pedestrians.length; pi++) {
+      const ped = this.pedestrians[pi];
+      if (pi >= maxNpc) {
+        ped.npc.root.visible = false;
+        continue;
+      }
+
+      const dpx = this.px - ped.x;
+      const dpz = this.pz - ped.z;
+      const distSq = dpx * dpx + dpz * dpz;
+      if (distSq > hideDistSq) {
+        ped.npc.root.visible = false;
+        continue;
+      }
+      ped.npc.root.visible = true;
+
+      let moving = false;
+      let isAlert = false;
+      let targetYaw = ped.yaw;
+
+      // Vehicle proximity avoidance / natural step-back reaction!
+      if (distSq < 9.5 * 9.5) {
+        const dist = Math.sqrt(distSq) || 0.1;
+        isAlert = dist < 6.0;
+        if (dist < 5.5 && ped.kind !== 'idle') {
+          // Step briskly perpendicular away from approaching car
+          const awayX = -dpx / dist;
+          const awayZ = -dpz / dist;
+          ped.x += awayX * 2.8 * dt;
+          ped.z += awayZ * 2.8 * dt;
+          moving = true;
+          targetYaw = Math.atan2(awayX, awayZ);
+        } else {
+          // Turn head / gaze naturally toward passing sports car
+          targetYaw = Math.atan2(dpx, dpz);
+        }
+      }
+
+      if (!isAlert) {
+        if (ped.kind === 'walk' && ped.path) {
+          ped.t += ped.dir * ped.speed * dt;
+          if (ped.t > 1) { ped.t = 1; ped.dir = -1; }
+          else if (ped.t < 0) { ped.t = 0; ped.dir = 1; }
+          const nx = ped.path.x1 + (ped.path.x2 - ped.path.x1) * ped.t;
+          const nz = ped.path.z1 + (ped.path.z2 - ped.path.z1) * ped.t;
+          const dx = nx - ped.x;
+          const dz = nz - ped.z;
+          ped.x += dx * Math.min(1, 5.5 * dt);
+          ped.z += dz * Math.min(1, 5.5 * dt);
+          if (Math.hypot(dx, dz) > 0.02) targetYaw = Math.atan2(dx, dz);
+          moving = true;
+        } else if (ped.kind === 'cross' && ped.path && ped.inter) {
+          const light = getTrafficLightState(ped.inter, this.time, ped.axis);
+          const midRoad = ped.t > 0.18 && ped.t < 0.82;
+          // Cross cleanly when cars on this axis have RED signal, OR finish crossing if already in road!
+          if (light === 'red' || midRoad) {
+            ped.t += ped.dir * ped.speed * dt;
+            if (ped.t >= 1) { ped.t = 1; ped.dir = -1; }
+            else if (ped.t <= 0) { ped.t = 0; ped.dir = 1; }
+            const nx = ped.path.x1 + (ped.path.x2 - ped.path.x1) * ped.t;
+            const nz = ped.path.z1 + (ped.path.z2 - ped.path.z1) * ped.t;
+            targetYaw = Math.atan2(nx - ped.x, nz - ped.z);
+            ped.x = nx;
+            ped.z = nz;
+            moving = true;
+          } else {
+            // Wait attentively at curb looking down crosswalk
+            const lookX = ped.dir > 0 ? ped.path.x2 - ped.x : ped.path.x1 - ped.x;
+            const lookZ = ped.dir > 0 ? ped.path.z2 - ped.z : ped.path.z1 - ped.z;
+            targetYaw = Math.atan2(lookX, lookZ);
+          }
+        }
+      }
+
+      // Smoothly interpolate facing yaw
+      let dyaw = targetYaw - ped.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      ped.yaw += dyaw * Math.min(1, 7.5 * dt);
+
+      ped.npc.root.position.set(ped.x, 0, ped.z);
+      ped.npc.root.rotation.y = ped.yaw;
+
+      // Distance-based animation LOD
+      if (distSq <= animDistSq) {
+        ped.phase += (moving ? (isAlert ? 11.5 : 7.2) : 2.1) * dt;
+        animateHumanNPC(ped.npc, ped.phase, moving, isAlert ? 1.2 : 1.0, isAlert);
+      }
     }
 
     // Collectible coins
@@ -1176,6 +1499,7 @@ export class OpenWorldController {
         missionTotal: SPRINT_CHECKPOINTS.length - 1,
         playerDot: { x: pm.x, y: pm.y, headingDeg: (-this.heading * 180) / Math.PI },
         checkpointDot: { x: cm.x, y: cm.y, active: this.missionActive },
+        trapDots: SPEED_TRAPS.map((st) => toWorldMinimap(st.x, st.z)),
         trafficDots: this.civilians.map((c) => toWorldMinimap(c.x, c.z))
       });
     }

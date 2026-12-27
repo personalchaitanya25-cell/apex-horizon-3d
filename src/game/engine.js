@@ -14,6 +14,10 @@ import { buildTrafficVehicle } from './trafficBuilder.js';
 import { createCoinTexture, createGlowTexture, createSmokeTexture } from './textures.js';
 import { RaceController } from './raceEngine.js';
 import { OpenWorldController } from './openWorldEngine.js';
+import { PoliceChaseController } from './policeEngine.js';
+import { CrashDerbyController } from './derbyEngine.js';
+import { DisasterEscapeController } from './disasterEngine.js';
+import { MegaRampStuntsController } from './stuntsEngine.js';
 
 const STATE = {
   MENU: 'menu',
@@ -21,10 +25,19 @@ const STATE = {
   PLAYING: 'playing',
   RACE: 'race',
   OPENWORLD: 'openworld',
+  POLICE: 'police',
+  DERBY: 'derby',
+  DISASTER: 'disaster',
+  STUNTS: 'stunts',
   PAUSED: 'paused',
   CRASHED: 'crashed',
   GAMEOVER: 'gameover'
 };
+
+const ACTIVE_PLAY_STATES = new Set([
+  STATE.PLAYING, STATE.RACE, STATE.OPENWORLD,
+  STATE.POLICE, STATE.DERBY, STATE.DISASTER, STATE.STUNTS
+]);
 
 export class GameEngine {
   constructor(canvas, sound, callbacks) {
@@ -75,10 +88,14 @@ export class GameEngine {
     this.lights.fill.position.set(-20, 14, 24);
     this.scene.add(this.lights.hemi, this.lights.dir, this.lights.fill);
 
-    // Endless highway world, Circuit Race, & Mini Open World controllers
+    // Endless highway world, Circuit Race, Open World & 4 Arcade Action Mode controllers
     this.world = new HighwayWorld(this.scene, this.renderer);
     this.race = new RaceController(this);
     this.openWorld = new OpenWorldController(this);
+    this.police = new PoliceChaseController(this);
+    this.derby = new CrashDerbyController(this);
+    this.disaster = new DisasterEscapeController(this);
+    this.stunts = new MegaRampStuntsController(this);
     this.resumeState = STATE.PLAYING;
 
     // Player car
@@ -102,6 +119,7 @@ export class GameEngine {
       right: false,
       accel: false,
       brake: false,
+      handbrake: false,
       nitro: false,
       tiltSteer: 0
     };
@@ -219,17 +237,29 @@ export class GameEngine {
     const s = this.save?.settings || {};
     const q = s.quality || 'medium';
     const nativeDpr = window.devicePixelRatio || 1;
+    this.isPotato = q === 'potato';
 
-    if (q === 'low') {
+    if (q === 'potato') {
+      this.maxTargetDpr = 0.82;
+      this.adaptiveDpr = 0.82;
+      this.renderer.setPixelRatio(0.82);
+      this.renderer.shadowMap.enabled = false;
+      this.camera.far = 260;
+      this.camera.updateProjectionMatrix();
+    } else if (q === 'low') {
       this.maxTargetDpr = 1.0;
       this.adaptiveDpr = 1.0;
       this.renderer.setPixelRatio(1.0);
       this.renderer.shadowMap.enabled = false;
+      this.camera.far = 360;
+      this.camera.updateProjectionMatrix();
     } else if (q === 'high') {
       this.maxTargetDpr = Math.min(nativeDpr, 2.0);
       this.adaptiveDpr = this.maxTargetDpr;
       this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
+      this.camera.far = 480;
+      this.camera.updateProjectionMatrix();
       if (this.lights.dir.shadow.mapSize.x !== 2048) {
         this.lights.dir.shadow.mapSize.set(2048, 2048);
         if (this.lights.dir.shadow.map) {
@@ -242,6 +272,8 @@ export class GameEngine {
       this.adaptiveDpr = this.maxTargetDpr;
       this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
+      this.camera.far = 420;
+      this.camera.updateProjectionMatrix();
       if (this.lights.dir.shadow.mapSize.x !== 1024) {
         this.lights.dir.shadow.mapSize.set(1024, 1024);
         if (this.lights.dir.shadow.map) {
@@ -253,6 +285,7 @@ export class GameEngine {
 
     const envId = s.environment || 'sunset';
     const envCfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
+    this.world.setQuality?.(q);
     this.world.setEnvironment(envId, this.lights);
     this.race.setEnvironment(envCfg);
     this.openWorld.setEnvironment(envCfg);
@@ -301,8 +334,26 @@ export class GameEngine {
     this.playerStats = getEffectiveCarStats(this.playerCarDef, upgrades);
   }
 
+  cleanupAllModes() {
+    if (this.race.active) this.race.cleanup();
+    if (this.openWorld.active) this.openWorld.cleanup();
+    if (this.police.active) this.police.cleanup();
+    if (this.derby.active) this.derby.cleanup();
+    if (this.disaster.active) this.disaster.cleanup();
+    if (this.stunts.active) this.stunts.cleanup();
+  }
+
+  resetInputs() {
+    this.input.left = false;
+    this.input.right = false;
+    this.input.accel = false;
+    this.input.brake = false;
+    this.input.handbrake = false;
+    this.input.nitro = false;
+  }
+
   setState(nextState) {
-    if (nextState === STATE.PAUSED && (this.state === STATE.PLAYING || this.state === STATE.RACE || this.state === STATE.OPENWORLD)) {
+    if (nextState === STATE.PAUSED && ACTIVE_PLAY_STATES.has(this.state)) {
       this.resumeState = this.state;
       this.state = STATE.PAUSED;
       this.sound.setPaused(true);
@@ -310,8 +361,7 @@ export class GameEngine {
     }
     this.state = nextState;
     if (nextState === STATE.MENU || nextState === STATE.GARAGE) {
-      if (this.race.active) this.race.cleanup();
-      if (this.openWorld.active) this.openWorld.cleanup();
+      this.cleanupAllModes();
       this.clearEntities();
       this.playerX = 0;
       this.playerVelX = 0;
@@ -323,7 +373,7 @@ export class GameEngine {
       this.playerCar.setNitro(false, this.time);
       this.playerCar.setBraking(false);
       this.sound.setPaused(true);
-    } else if (nextState === STATE.PLAYING || nextState === STATE.RACE || nextState === STATE.OPENWORLD) {
+    } else if (ACTIVE_PLAY_STATES.has(nextState)) {
       this.sound.setPaused(false);
     }
   }
@@ -334,26 +384,54 @@ export class GameEngine {
   }
 
   startOpenWorld() {
-    if (this.race.active) this.race.cleanup();
+    this.cleanupAllModes();
     this.clearEntities();
-    this.input.left = false;
-    this.input.right = false;
-    this.input.accel = false;
-    this.input.brake = false;
-    this.input.nitro = false;
+    this.resetInputs();
     this.resumeState = STATE.OPENWORLD;
     this.state = STATE.OPENWORLD;
     this.openWorld.start(this.save);
   }
 
-  startRace(raceConfig) {
-    if (this.openWorld.active) this.openWorld.cleanup();
+  startPoliceChase() {
+    this.cleanupAllModes();
     this.clearEntities();
-    this.input.left = false;
-    this.input.right = false;
-    this.input.accel = false;
-    this.input.brake = false;
-    this.input.nitro = false;
+    this.resetInputs();
+    this.resumeState = STATE.POLICE;
+    this.state = STATE.POLICE;
+    this.police.start(this.save);
+  }
+
+  startCrashDerby() {
+    this.cleanupAllModes();
+    this.clearEntities();
+    this.resetInputs();
+    this.resumeState = STATE.DERBY;
+    this.state = STATE.DERBY;
+    this.derby.start(this.save);
+  }
+
+  startDisasterEscape() {
+    this.cleanupAllModes();
+    this.clearEntities();
+    this.resetInputs();
+    this.resumeState = STATE.DISASTER;
+    this.state = STATE.DISASTER;
+    this.disaster.start(this.save);
+  }
+
+  startMegaRampStunts() {
+    this.cleanupAllModes();
+    this.clearEntities();
+    this.resetInputs();
+    this.resumeState = STATE.STUNTS;
+    this.state = STATE.STUNTS;
+    this.stunts.start(this.save);
+  }
+
+  startRace(raceConfig) {
+    this.cleanupAllModes();
+    this.clearEntities();
+    this.resetInputs();
     this.resumeState = STATE.RACE;
     this.state = STATE.RACE;
     this.camera.far = 900;
@@ -362,8 +440,7 @@ export class GameEngine {
   }
 
   startRun() {
-    if (this.race.active) this.race.cleanup();
-    if (this.openWorld.active) this.openWorld.cleanup();
+    this.cleanupAllModes();
     this.camera.far = 420;
     this.camera.updateProjectionMatrix();
     this.resumeState = STATE.PLAYING;
@@ -434,7 +511,10 @@ export class GameEngine {
     }
   }
 
-  spawnSmoke(x, y, z, scale = 1.25) {
+  spawnSmoke(x, y, z, scale = 1.25, opacity = 0.48, colorHex = null) {
+    if (this.isPotato && Math.random() < 0.55) return;
+    const isDesert = this.save?.settings?.environment === 'desert';
+    const tint = colorHex ?? (isDesert ? 0xd8a878 : 0xeef3f8);
     for (const s of this.smokeParticles) {
       if (s.life > 0) continue;
       s.life = 0.42 + Math.random() * 0.30;
@@ -442,7 +522,8 @@ export class GameEngine {
       s.size = scale;
       s.sprite.position.set(x, y, z);
       s.sprite.scale.set(scale * 0.7, scale * 0.7, 1);
-      s.sprite.material.opacity = 0.48;
+      s.sprite.material.color.setHex(tint);
+      s.sprite.material.opacity = opacity;
       s.sprite.visible = true;
       s.vx = (Math.random() - 0.5) * 1.4;
       s.vy = 0.9 + Math.random() * 1.1;
@@ -452,6 +533,7 @@ export class GameEngine {
   }
 
   spawnSparks(x, y, z, count = 12, colorHex = 0xffcb5c, speed = 11) {
+    const cap = this.isPotato ? Math.max(1, Math.floor(count * 0.45)) : count;
     let spawned = 0;
     for (const p of this.particles) {
       if (p.life > 0) continue;
@@ -465,7 +547,7 @@ export class GameEngine {
       p.vy = 2.0 + Math.random() * speed * 0.7;
       p.vz = (Math.random() - 0.3) * speed;
       spawned++;
-      if (spawned >= count) break;
+      if (spawned >= cap) break;
     }
   }
 
@@ -667,12 +749,17 @@ export class GameEngine {
     const isReversing = this.speedMs < -0.5;
     if (speedKmh > this.topSpeedKmh) this.topSpeedKmh = speedKmh;
 
-    // Lateral steering physics (velocity sensitive + reverse steering flip!)
-    const maxLatSpeed = (11.2 + Math.min(4.8, absKmh * 0.015)) * stats.handling;
+    const handbrake = Boolean(this.input.handbrake);
+    if (handbrake && this.speedMs > 4) {
+      this.speedMs = Math.max(4, this.speedMs - 14.5 * dt);
+    }
+
+    // Lateral steering physics (velocity sensitive + handbrake drift boost + reverse flip!)
+    const maxLatSpeed = (11.2 + Math.min(4.8, absKmh * 0.015) + (handbrake ? 5.2 : 0)) * stats.handling;
     const steerScale = Math.min(1, 0.35 + absKmh / 90);
     const dirFlip = isReversing ? -0.65 : 1.0;
     const targetVelX = steerInput * maxLatSpeed * steerScale * dirFlip;
-    const response = steerInput !== 0 ? 11.5 * stats.handling : 14.0;
+    const response = (steerInput !== 0 ? 11.5 * stats.handling : 14.0) * (handbrake ? 0.65 : 1.0);
     this.playerVelX += (targetVelX - this.playerVelX) * Math.min(1, response * dt);
     this.playerX += this.playerVelX * dt;
 
@@ -690,17 +777,19 @@ export class GameEngine {
       this.playerVelX = -this.playerVelX * 0.16;
     }
 
-    // Drift factor & rear tire smoke
-    const driftFactor = (absKmh > 110 && Math.abs(this.playerVelX) > 5.8)
-      ? Math.min(1, (Math.abs(this.playerVelX) - 5.2) / 6.0)
-      : 0;
-    if (driftFactor > 0.2 && Math.random() < driftFactor * 0.65) {
-      this.spawnSmoke(this.playerX - 0.72, 0.22, 1.45, 1.05 + driftFactor * 0.45);
-      this.spawnSmoke(this.playerX + 0.72, 0.22, 1.45, 1.05 + driftFactor * 0.45);
+    // Drift factor & rear tire smoke (boosted dramatically by Handbrake!)
+    const driftFactor = handbrake && absKmh > 35
+      ? Math.max(0.75, Math.min(1, Math.abs(this.playerVelX) / 6.5))
+      : ((absKmh > 110 && Math.abs(this.playerVelX) > 5.8)
+        ? Math.min(1, (Math.abs(this.playerVelX) - 5.2) / 6.0)
+        : 0);
+    if (driftFactor > 0.2 && Math.random() < driftFactor * 0.72) {
+      this.spawnSmoke(this.playerX - 0.72, 0.22, 1.45, 1.05 + driftFactor * 0.50);
+      this.spawnSmoke(this.playerX + 0.72, 0.22, 1.45, 1.05 + driftFactor * 0.50);
     }
 
     // Visual chassis rotation, body roll, pitch, and wheel spin
-    const targetYaw = -this.playerVelX * (0.018 + driftFactor * 0.011);
+    const targetYaw = -this.playerVelX * (0.018 + driftFactor * 0.016);
     this.playerYaw += (targetYaw - this.playerYaw) * Math.min(1, 14 * dt);
     this.playerCar.root.position.set(this.playerX, 0, 0);
     this.playerCar.root.rotation.y = this.playerYaw;
@@ -1034,7 +1123,35 @@ export class GameEngine {
       return;
     }
 
-    if (this.state === STATE.PAUSED && (this.resumeState === STATE.RACE || this.resumeState === STATE.OPENWORLD)) {
+    if (this.state === STATE.POLICE) {
+      this.police.update(dt);
+      this.updateParticles(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.state === STATE.DERBY) {
+      this.derby.update(dt);
+      this.updateParticles(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.state === STATE.DISASTER) {
+      this.disaster.update(dt);
+      this.updateParticles(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.state === STATE.STUNTS) {
+      this.stunts.update(dt);
+      this.updateParticles(dt);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    if (this.state === STATE.PAUSED && this.resumeState !== STATE.PLAYING) {
       this.renderer.render(this.scene, this.camera);
       return;
     }

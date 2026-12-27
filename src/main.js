@@ -95,25 +95,82 @@ const engine = new GameEngine($('game-canvas'), sound, {
   onOpenWorldHud: updateOpenWorldHud,
   onOpenWorldCoin: handleOpenWorldCoin,
   onEvent: handleGameEvent,
-  onGameOver: handleGameOver
+  onGameOver: handleGameOver,
+  onArcadeEnd: handleArcadeEnd
 });
 
 // ================= HUD UPDATE =================
-const SPEEDO_CIRCUMFERENCE = 245;
+const SPEEDO_CIRCUMFERENCE = 258;
+const rpmSegs = Array.from(document.querySelectorAll('#hud-rpm-strip .rpm-seg'));
+
+function renderArcadeRadar(mode, dots, extra = {}) {
+  const svg = $('minimap-svg');
+  if (!svg) return;
+  let markup = '';
+  if (mode === 'derby') {
+    markup += `<circle cx="50" cy="50" r="42" fill="rgba(20,24,34,0.65)" stroke="rgba(255,255,255,0.28)" stroke-width="2.5"/>`;
+    markup += `<circle cx="50" cy="50" r="21" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1" stroke-dasharray="3 3"/>`;
+    markup += `<circle cx="50" cy="50" r="4.2" fill="#00e5ff" stroke="#fff" stroke-width="1.2"/>`;
+  } else {
+    // Highway/corridor vertical radar (player near bottom at y=74)
+    markup += `<rect x="20" y="6" width="60" height="88" rx="4" fill="rgba(20,26,38,0.68)" stroke="rgba(255,255,255,0.24)" stroke-width="1.6"/>`;
+    for (const lx of [35, 50, 65]) {
+      markup += `<line x1="${lx}" y1="8" x2="${lx}" y2="92" stroke="rgba(255,255,255,0.14)" stroke-width="1" stroke-dasharray="4 4"/>`;
+    }
+    if (mode === 'disaster' && typeof extra.wallPct === 'number') {
+      const wy = Math.min(93, Math.max(76, 93 - (1 - extra.wallPct / 100) * 16));
+      markup += `<rect x="20" y="${wy.toFixed(1)}" width="60" height="${(94 - wy).toFixed(1)}" fill="rgba(255,68,28,0.65)"/>`;
+    }
+  }
+  if (Array.isArray(dots)) {
+    for (const d of dots) {
+      if (d.kind === 'player') {
+        const px = d.x.toFixed(1);
+        const py = d.y.toFixed(1);
+        markup += `<g transform="translate(${px},${py}) rotate(${(d.rot || 0).toFixed(1)})"><polygon points="0,-5 3.6,3.8 0,1.8 -3.6,3.8" fill="#00e5ff" stroke="#fff" stroke-width="0.9"/></g>`;
+      } else if (d.kind === 'bar') {
+        markup += `<rect x="${(d.x - (d.w || 10) / 2).toFixed(1)}" y="${(d.y - 1.8).toFixed(1)}" width="${(d.w || 10).toFixed(1)}" height="3.6" rx="1" fill="${d.color}"/>`;
+      } else {
+        markup += `<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="${(d.r || 2.8).toFixed(1)}" fill="${d.color}" ${d.stroke ? `stroke="${d.stroke}" stroke-width="0.9"` : ''} opacity="${d.op ?? 0.95}"/>`;
+      }
+    }
+  }
+  svg.innerHTML = markup;
+}
 
 function updateSpeedoAndEffects(data) {
   const absSpeed = Math.abs(data.speedKmh);
   const isRev = data.gear === 'R' || data.speedKmh < -1;
+  const rpm = Math.max(0, Math.min(1, data.rpmRatio ?? (absSpeed / Math.max(100, data.maxSpeedKmh))));
+  const isRedline = !isRev && rpm > 0.86 && absSpeed > 40;
+
   $('hud-speed').textContent = absSpeed;
   const gearEl = $('hud-gear');
   gearEl.textContent = isRev ? 'R' : `G${data.gear}`;
   gearEl.classList.toggle('is-reverse', isRev);
+  gearEl.classList.toggle('is-redline', isRedline);
 
-  const speedPct = Math.min(1, absSpeed / (data.maxSpeedKmh * 1.18));
-  $('speedo-arc').style.strokeDashoffset = (SPEEDO_CIRCUMFERENCE * (1 - speedPct)).toFixed(1);
+  const speedoArc = $('speedo-arc');
+  if (speedoArc) {
+    const speedPct = Math.min(1, absSpeed / (data.maxSpeedKmh * 1.18));
+    speedoArc.style.strokeDashoffset = (SPEEDO_CIRCUMFERENCE * (1 - speedPct)).toFixed(1);
+  }
+
+  // Live 12-segment LED RPM shift strip (cyan -> emerald -> amber -> redline)
+  const litCount = Math.round(rpm * rpmSegs.length);
+  for (let i = 0; i < rpmSegs.length; i++) {
+    const el = rpmSegs[i];
+    el.classList.toggle('on', i < litCount);
+    el.classList.toggle('mid', i >= 4 && i < 7);
+    el.classList.toggle('high', i >= 7 && i < 9);
+  }
+  const rpmTxt = $('hud-rpm-txt');
+  if (rpmTxt) rpmTxt.textContent = isRev ? 'REV' : `${(1.2 + rpm * 7.3).toFixed(1)}K`;
 
   const nitroEl = $('hud-nitro-fill');
   nitroEl.style.width = `${data.nitro.toFixed(1)}%`;
+  const nitroPct = $('hud-nitro-pct');
+  if (nitroPct) nitroPct.textContent = `${Math.round(data.nitro)}%`;
   $('ctrl-nitro').classList.toggle('empty', data.nitro < 5);
 
   const speedOverlay = $('speed-overlay');
@@ -131,7 +188,107 @@ function updateSpeedoAndEffects(data) {
   }
 }
 
+function handleArcadeEnd(res) {
+  if (!res) return;
+  save.coins = (save.coins || 0) + (res.totalCoins || 0);
+  persistSave(save);
+  const modeNames = {
+    police: 'POLICE CHASE',
+    derby: 'CRASH DERBY',
+    disaster: 'DISASTER ESCAPE',
+    stunts: 'MEGA RAMP STUNTS'
+  };
+  const kicker = $('arc-res-kicker');
+  kicker.textContent = modeNames[res.mode] || 'ACTION MODE';
+  kicker.classList.toggle('gold', !!res.won);
+  $('arc-res-title').textContent = res.title || 'RUN COMPLETE';
+  $('arc-res-sub').textContent = res.subtitle || '';
+  const grid = $('arc-res-stats');
+  grid.innerHTML = (res.stats || []).map((st) =>
+    `<div class="stat-cell${st.gold ? ' gold' : ''}"><span>${st.label}</span><strong>${st.value}</strong></div>`
+  ).join('');
+  $('arcade-meter-wrap').classList.add('hidden');
+  $('stunt-air-hint').classList.add('hidden');
+  $('modal-arcade-result').classList.remove('hidden');
+}
+
+function setArcadeMeter(show, label, pct, colorCss) {
+  const wrap = $('arcade-meter-wrap');
+  wrap.classList.toggle('hidden', !show);
+  if (!show) return;
+  $('arcade-meter-label').textContent = label;
+  const fill = $('arcade-meter-fill');
+  fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  fill.style.background = colorCss;
+}
+
 function updateHud(data) {
+  if (data.mode === 'police') {
+    const stars = '★'.repeat(data.heat) + '☆'.repeat(Math.max(0, 5 - data.heat));
+    $('hud-pol-heat').textContent = stars;
+    $('hud-pol-ko').textContent = data.takedowns;
+    $('hud-pol-wave').textContent = `${data.waveTimeLeft}s`;
+    $('hud-pol-coins').textContent = fmtNum(data.runCoins);
+    setArcadeMeter(data.busted > 2, 'BUSTED', data.busted, 'linear-gradient(90deg,#ff3b5c,#ff9500)');
+    const comboEl = $('hud-combo');
+    if (data.bountyMult > 1) {
+      comboEl.textContent = `x${data.bountyMult}`;
+      comboEl.classList.remove('hidden');
+    } else {
+      comboEl.classList.add('hidden');
+    }
+    if (data.radarDots) renderArcadeRadar('police', data.radarDots);
+    updateSpeedoAndEffects(data);
+    return;
+  }
+  if (data.mode === 'derby') {
+    $('hud-derby-alive').textContent = `${data.alive}/${data.totalCars}`;
+    $('hud-derby-hp').textContent = `${data.hp}%`;
+    $('hud-derby-wrecks').textContent = data.wrecks;
+    $('hud-derby-coins').textContent = fmtNum(data.runCoins);
+    const hpColor = data.hp > 55 ? 'linear-gradient(90deg,#00e676,#00e5ff)' : (data.hp > 28 ? 'linear-gradient(90deg,#ffb300,#ff7b00)' : 'linear-gradient(90deg,#ff2244,#ff7043)');
+    setArcadeMeter(true, 'HULL', data.hp, hpColor);
+    $('hud-combo').classList.add('hidden');
+    if (data.radarDots) renderArcadeRadar('derby', data.radarDots);
+    updateSpeedoAndEffects(data);
+    return;
+  }
+  if (data.mode === 'disaster') {
+    $('hud-dis-sec').textContent = `${data.sector}/5`;
+    $('hud-dis-hp').textContent = data.hasShield ? `🛡 ${data.hp}%` : `${data.hp}%`;
+    $('hud-dis-dist').textContent = `${data.distM}m`;
+    $('hud-dis-coins').textContent = fmtNum(data.runCoins);
+    const wColor = data.wallPct < 35 ? 'linear-gradient(90deg,#ff2244,#ff5a1f)' : 'linear-gradient(90deg,#ff7b00,#ffc233)';
+    const meterLbl = data.wallPct < 35 ? 'WALL!' : (data.sectorTag || 'GAP');
+    setArcadeMeter(true, meterLbl, data.wallPct, wColor);
+    $('hud-combo').classList.add('hidden');
+    if (data.radarDots) renderArcadeRadar('disaster', data.radarDots, { wallPct: data.wallPct });
+    updateSpeedoAndEffects(data);
+    return;
+  }
+  if (data.mode === 'stunts') {
+    $('hud-stunt-score').textContent = fmtNum(data.stuntScore);
+    $('hud-stunt-rings').textContent = `${data.ringsHit}/${data.totalRings}`;
+    $('hud-stunt-time').textContent = `${data.timeLeft}s`;
+    $('hud-stunt-coins').textContent = fmtNum(data.runCoins);
+    setArcadeMeter(true, `${data.progressPct}%`, data.progressPct, 'linear-gradient(90deg,#00e5ff,#ffc233)');
+    const airHint = $('stunt-air-hint');
+    airHint.classList.toggle('hidden', !data.airborne);
+    if (data.airborne) {
+      const altTxt = typeof data.altM === 'number' ? ` • ALT ${data.altM}m` : '';
+      $('stunt-air-pts').textContent = `AIR +${fmtNum(data.unbanked * data.combo)} (x${data.combo})${altTxt}`;
+    }
+    const comboEl = $('hud-combo');
+    if (data.combo > 1) {
+      comboEl.textContent = `x${data.combo}`;
+      comboEl.classList.remove('hidden');
+    } else {
+      comboEl.classList.add('hidden');
+    }
+    updateSpeedoAndEffects(data);
+    return;
+  }
+
   $('hud-score').textContent = fmtNum(data.score);
   $('hud-dist').textContent = data.distanceM >= 1000
     ? `${(data.distanceM / 1000).toFixed(2)} km`
@@ -162,6 +319,9 @@ function updateRaceHud(data) {
   $('hud-lap').textContent = `${data.lap}/${data.totalLaps}`;
   $('hud-race-time').textContent = fmtRaceTime(data.raceTimeMs, 1);
   $('hud-combo').classList.add('hidden');
+
+  const lapPct = Math.max(0, Math.min(100, ((data.lap - 1) / Math.max(1, data.totalLaps)) * 100 + (data.lapProgress ?? 0) * (100 / Math.max(1, data.totalLaps))));
+  setArcadeMeter(true, `LAP ${data.lap}/${data.totalLaps}`, lapPct, 'linear-gradient(90deg,#00e5ff,#22f59b,#ffc233)');
 
   updateSpeedoAndEffects(data);
 
@@ -228,6 +388,11 @@ function updateOpenWorldHud(data) {
 
   ensureOpenWorldMinimap();
   let dots = '';
+  if (Array.isArray(data.trapDots)) {
+    for (const tp of data.trapDots) {
+      dots += `<polygon points="${tp.x.toFixed(1)},${(tp.y - 3.2).toFixed(1)} ${(tp.x + 2.8).toFixed(1)},${tp.y.toFixed(1)} ${tp.x.toFixed(1)},${(tp.y + 3.2).toFixed(1)} ${(tp.x - 2.8).toFixed(1)},${tp.y.toFixed(1)}" fill="#ffca28" stroke="#0b0f18" stroke-width="0.7"/>`;
+    }
+  }
   for (const td of data.trafficDots) {
     dots += `<circle cx="${td.x.toFixed(1)}" cy="${td.y.toFixed(1)}" r="1.7" fill="#ffb300" opacity="0.82"/>`;
   }
@@ -295,17 +460,16 @@ function handleRaceFinish(res) {
 }
 
 function handleGameEvent(evt) {
-  if (evt.type === 'nearMiss' || evt.type === 'raceCallout') {
-    const el = $('hud-callout');
-    $('hud-callout-text').textContent = evt.label;
-    $('hud-callout-pts').textContent = evt.points ? `+${evt.points}` : '';
-    el.classList.remove('hidden');
-    el.style.animation = 'none';
-    void el.offsetWidth;
-    el.style.animation = '';
-    clearTimeout(calloutTimer);
-    calloutTimer = setTimeout(() => el.classList.add('hidden'), 1150);
-  }
+  if (!evt || !evt.label) return;
+  const el = $('hud-callout');
+  $('hud-callout-text').textContent = evt.label;
+  $('hud-callout-pts').textContent = evt.points ? `+${evt.points}` : (evt.coins ? `+${evt.coins}c` : '');
+  el.classList.remove('hidden');
+  el.style.animation = 'none';
+  void el.offsetWidth;
+  el.style.animation = '';
+  clearTimeout(calloutTimer);
+  calloutTimer = setTimeout(() => el.classList.add('hidden'), 1200);
 }
 
 function handleGameOver(stats) {
@@ -345,14 +509,24 @@ function refreshMenuMeta() {
   $('menu-car-tag').textContent = `${car.name.toUpperCase()} • ${car.classLabel}`;
   $('reward-badge').classList.toggle('hidden', !isDailyAvailable());
 
-  const isDay = save.settings.environment === 'day';
-  $('env-icon').textContent = isDay ? '☀️' : '🌅';
-  $('env-label').textContent = isDay ? 'DAY' : 'SUNSET';
+  const envMeta = {
+    sunset: ['🌅', 'SUNSET'],
+    day: ['☀️', 'DAY'],
+    desert: ['🏜️', 'DESERT'],
+    snow: ['❄️', 'SNOW']
+  };
+  const [eIcon, eLbl] = envMeta[save.settings.environment] || envMeta.sunset;
+  $('env-icon').textContent = eIcon;
+  $('env-label').textContent = eLbl;
 
   $('btn-mode-oneway').classList.toggle('active', save.mode === 'oneway');
   $('btn-mode-twoway').classList.toggle('active', save.mode === 'twoway');
   $('btn-mode-race').classList.toggle('active', save.mode === 'race');
   $('btn-mode-openworld').classList.toggle('active', save.mode === 'openworld');
+  $('btn-mode-police').classList.toggle('active', save.mode === 'police');
+  $('btn-mode-derby').classList.toggle('active', save.mode === 'derby');
+  $('btn-mode-disaster').classList.toggle('active', save.mode === 'disaster');
+  $('btn-mode-stunts').classList.toggle('active', save.mode === 'stunts');
 }
 
 function updateRotateHint() {
@@ -652,7 +826,9 @@ function attachTiltListener() {
   if (tiltListenerAttached) return;
   tiltListenerAttached = true;
   window.addEventListener('deviceorientation', (e) => {
-    if (save.settings.controls !== 'tilt' || (engine.state !== 'playing' && engine.state !== 'race' && engine.state !== 'openworld')) {
+    const activeDrive = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld' ||
+      engine.state === 'police' || engine.state === 'derby' || engine.state === 'disaster' || engine.state === 'stunts';
+    if (save.settings.controls !== 'tilt' || !activeDrive) {
       engine.input.tiltSteer = 0;
       return;
     }
@@ -759,6 +935,7 @@ touchLeftPad.addEventListener('contextmenu', (e) => e.preventDefault());
 
 bindHoldControl($('ctrl-gas'), 'accel');
 bindHoldControl($('ctrl-brake'), 'brake');
+bindHoldControl($('ctrl-handbrake'), 'handbrake');
 bindHoldControl($('ctrl-nitro'), 'nitro');
 
 // Bonus keyboard controls (seamless testing on laptops without affecting mobile touch)
@@ -771,13 +948,16 @@ const keyMap = {
   KeyW: ['accel', 'ctrl-gas'],
   ArrowDown: ['brake', 'ctrl-brake'],
   KeyS: ['brake', 'ctrl-brake'],
+  KeyH: ['handbrake', 'ctrl-handbrake'],
+  KeyE: ['handbrake', 'ctrl-handbrake'],
   Space: ['nitro', 'ctrl-nitro'],
   ShiftLeft: ['nitro', 'ctrl-nitro'],
   ShiftRight: ['nitro', 'ctrl-nitro']
 };
 
 window.addEventListener('keydown', (e) => {
-  const isDriving = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld';
+  const isDriving = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld' ||
+    engine.state === 'police' || engine.state === 'derby' || engine.state === 'disaster' || engine.state === 'stunts';
   if (e.code === 'Escape' && isDriving) {
     pauseGame();
     return;
@@ -899,11 +1079,23 @@ document.querySelectorAll('#race-opps-group button').forEach((b) => {
 function setHudMode(modeKey) {
   const isRace = modeKey === 'race';
   const isOw = modeKey === 'openworld';
-  $('endless-hud-metrics').classList.toggle('hidden', isRace || isOw);
+  const isPol = modeKey === 'police';
+  const isDerby = modeKey === 'derby';
+  const isDis = modeKey === 'disaster';
+  const isStunts = modeKey === 'stunts';
+  const isEndless = !isRace && !isOw && !isPol && !isDerby && !isDis && !isStunts;
+
+  $('endless-hud-metrics').classList.toggle('hidden', !isEndless);
   $('race-hud-metrics').classList.toggle('hidden', !isRace);
   $('ow-hud-metrics').classList.toggle('hidden', !isOw);
-  $('race-minimap').classList.toggle('hidden', !isRace && !isOw);
+  $('police-hud-metrics').classList.toggle('hidden', !isPol);
+  $('derby-hud-metrics').classList.toggle('hidden', !isDerby);
+  $('disaster-hud-metrics').classList.toggle('hidden', !isDis);
+  $('stunts-hud-metrics').classList.toggle('hidden', !isStunts);
+  $('race-minimap').classList.toggle('hidden', !isRace && !isOw && !isPol && !isDerby && !isDis);
   $('btn-ow-sprint').classList.toggle('hidden', !isOw);
+  $('arcade-meter-wrap').classList.add('hidden');
+  $('stunt-air-hint').classList.add('hidden');
   if (!isRace) {
     $('ai-nameplates').innerHTML = '';
     $('race-countdown').classList.add('hidden');
@@ -911,6 +1103,26 @@ function setHudMode(modeKey) {
   if (!isOw) {
     $('hud-ow-mission').classList.add('hidden');
   }
+}
+
+function startArcadeMode(modeKey) {
+  sound.unlock();
+  sound.playUiTap();
+  lastRunMode = modeKey;
+  $('modal-pause').classList.add('hidden');
+  $('modal-gameover').classList.add('hidden');
+  $('modal-leaderboard').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
+  $('hud-callout').classList.add('hidden');
+  $('hud-combo').classList.add('hidden');
+  $('speed-overlay').style.opacity = '0';
+  setHudMode(modeKey);
+  applyControlsVisibility();
+  showScreen('hud');
+  if (modeKey === 'police') engine.startPoliceChase();
+  else if (modeKey === 'derby') engine.startCrashDerby();
+  else if (modeKey === 'disaster') engine.startDisasterEscape();
+  else if (modeKey === 'stunts') engine.startMegaRampStunts();
 }
 
 function startOpenWorldMode() {
@@ -921,6 +1133,7 @@ function startOpenWorldMode() {
   $('modal-pause').classList.add('hidden');
   $('modal-gameover').classList.add('hidden');
   $('modal-leaderboard').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
   $('hud-callout').classList.add('hidden');
   $('hud-combo').classList.add('hidden');
   $('speed-overlay').style.opacity = '0';
@@ -938,6 +1151,7 @@ function startAiRace() {
   $('modal-pause').classList.add('hidden');
   $('modal-gameover').classList.add('hidden');
   $('modal-leaderboard').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
   $('hud-callout').classList.add('hidden');
   $('speed-overlay').style.opacity = '0';
   setHudMode('race');
@@ -955,12 +1169,17 @@ function startGame() {
     openOpenWorldSetup();
     return;
   }
+  if (save.mode === 'police' || save.mode === 'derby' || save.mode === 'disaster' || save.mode === 'stunts') {
+    startArcadeMode(save.mode);
+    return;
+  }
   sound.unlock();
   sound.playUiTap();
   lastRunMode = 'endless';
   $('modal-pause').classList.add('hidden');
   $('modal-gameover').classList.add('hidden');
   $('modal-leaderboard').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
   $('hud-callout').classList.add('hidden');
   $('speed-overlay').style.opacity = '0';
   setHudMode('endless');
@@ -972,16 +1191,26 @@ function startGame() {
 function restartCurrent() {
   if (lastRunMode === 'race') startAiRace();
   else if (lastRunMode === 'openworld') startOpenWorldMode();
+  else if (lastRunMode === 'police' || lastRunMode === 'derby' || lastRunMode === 'disaster' || lastRunMode === 'stunts') startArcadeMode(lastRunMode);
   else startGame();
 }
 
 function pauseGame() {
-  if (engine.state !== 'playing' && engine.state !== 'race' && engine.state !== 'openworld') return;
+  const canPause = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld' ||
+    engine.state === 'police' || engine.state === 'derby' || engine.state === 'disaster' || engine.state === 'stunts';
+  if (!canPause) return;
   sound.playUiTap();
-  const isOw = engine.state === 'openworld';
+  const labels = {
+    openworld: ['FREE ROAM PAUSED', 'RESUME DRIVING'],
+    police: ['PURSUIT PAUSED', 'RESUME CHASE'],
+    derby: ['DERBY PAUSED', 'RESUME ARENA'],
+    disaster: ['ESCAPE PAUSED', 'RESUME RUN'],
+    stunts: ['STUNTS PAUSED', 'RESUME JUMP']
+  };
+  const pair = labels[engine.state] || ['RACE PAUSED', 'RESUME RACE'];
   const pauseModal = $('modal-pause');
-  pauseModal.querySelector('.modal-kicker').textContent = isOw ? 'FREE ROAM PAUSED' : 'RACE PAUSED';
-  $('btn-resume').textContent = isOw ? 'RESUME DRIVING' : 'RESUME RACE';
+  pauseModal.querySelector('.modal-kicker').textContent = pair[0];
+  $('btn-resume').textContent = pair[1];
   engine.setState('paused');
   pauseModal.classList.remove('hidden');
 }
@@ -1000,6 +1229,9 @@ function goToMenu() {
   $('modal-leaderboard').classList.add('hidden');
   $('modal-race-setup').classList.add('hidden');
   $('modal-openworld-setup').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
+  $('arcade-meter-wrap').classList.add('hidden');
+  $('stunt-air-hint').classList.add('hidden');
   $('ai-nameplates').innerHTML = '';
   $('race-countdown').classList.add('hidden');
   $('speed-overlay').style.opacity = '0';
@@ -1014,6 +1246,9 @@ function goToGarage() {
   sound.playUiTap();
   $('modal-gameover').classList.add('hidden');
   $('modal-leaderboard').classList.add('hidden');
+  $('modal-arcade-result').classList.add('hidden');
+  $('arcade-meter-wrap').classList.add('hidden');
+  $('stunt-air-hint').classList.add('hidden');
   $('ai-nameplates').innerHTML = '';
   $('race-countdown').classList.add('hidden');
   $('speed-overlay').style.opacity = '0';
@@ -1062,7 +1297,9 @@ $('btn-camera').addEventListener('click', () => {
 $('btn-env-toggle').addEventListener('click', () => {
   sound.unlock();
   sound.playUiTap();
-  save.settings.environment = save.settings.environment === 'sunset' ? 'day' : 'sunset';
+  const order = ['sunset', 'day', 'desert', 'snow'];
+  const idx = order.indexOf(save.settings.environment);
+  save.settings.environment = order[(idx + 1) % order.length];
   persistSave(save);
   engine.setEnvironment(save.settings.environment);
   refreshMenuMeta();
@@ -1095,6 +1332,17 @@ $('btn-mode-openworld').addEventListener('click', () => {
   persistSave(save);
   refreshMenuMeta();
 });
+for (const m of ['police', 'derby', 'disaster', 'stunts']) {
+  $(`btn-mode-${m}`).addEventListener('click', () => {
+    sound.unlock(); sound.playUiTap();
+    save.mode = m;
+    persistSave(save);
+    refreshMenuMeta();
+  });
+}
+$('btn-arc-restart').addEventListener('click', () => startArcadeMode(lastRunMode));
+$('btn-arc-garage').addEventListener('click', goToGarage);
+$('btn-arc-menu').addEventListener('click', goToMenu);
 
 $('btn-rewards').addEventListener('click', () => {
   sound.unlock(); sound.playUiTap();
@@ -1134,7 +1382,9 @@ $('btn-fullscreen').addEventListener('click', async () => {
 
 // Auto-pause cleanly when tab/app goes to background on Android
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld')) {
+  const active = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld' ||
+    engine.state === 'police' || engine.state === 'derby' || engine.state === 'disaster' || engine.state === 'stunts';
+  if (document.hidden && active) {
     pauseGame();
   }
 });
