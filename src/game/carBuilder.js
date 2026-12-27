@@ -7,6 +7,7 @@ import {
   createHeadlightBeamTexture,
   createTaillightPoolTexture
 } from './textures.js';
+import { getPBRKit } from './pbrKit.js';
 
 let sharedShadowTex = null;
 let sharedRedGlowTex = null;
@@ -63,18 +64,24 @@ function ensureSharedTextures() {
   if (!sharedHeadlightBeamTex) sharedHeadlightBeamTex = createHeadlightBeamTexture();
   if (!sharedTaillightPoolTex) sharedTaillightPoolTex = createTaillightPoolTexture();
 
+  const pbr = getPBRKit();
   if (!sharedCarbonMat) {
     sharedCarbonMat = new THREE.MeshStandardMaterial({
       map: sharedCarbonTex,
+      normalMap: pbr.carbonNormalMap,
+      normalScale: new THREE.Vector2(0.72, 0.72),
+      roughnessMap: pbr.carbonRoughMap,
       color: 0xffffff,
-      metalness: 0.48,
-      roughness: 0.28,
-      envMapIntensity: 1.5
+      metalness: 0.52,
+      roughness: 0.34,
+      envMapIntensity: 1.65
     });
   }
   if (!sharedTireMat) {
     sharedTireMat = new THREE.MeshStandardMaterial({
-      color: 0x14171d,
+      color: 0x161a22,
+      normalMap: pbr.tireNormalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughness: 0.86,
       metalness: 0.06
     });
@@ -84,12 +91,19 @@ function ensureSharedTextures() {
   if (!sharedRotorMat) {
     sharedRotorMat = new THREE.MeshStandardMaterial({
       map: sharedRotorTex,
-      metalness: 0.92,
-      roughness: 0.22
+      metalness: 0.94,
+      roughness: 0.20
     });
   }
   if (!sharedPipeMat) {
-    sharedPipeMat = new THREE.MeshStandardMaterial({ color: 0xc8d2df, metalness: 0.96, roughness: 0.14 });
+    sharedPipeMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e2,
+      normalMap: pbr.brushedNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: pbr.brushedRoughMap,
+      metalness: 0.96,
+      roughness: 0.22
+    });
   }
   if (!sharedHeatRingMat) {
     sharedHeatRingMat = new THREE.MeshStandardMaterial({ color: 0x4b74ff, emissive: 0x1e38aa, emissiveIntensity: 0.45, metalness: 0.9, roughness: 0.2 });
@@ -616,13 +630,16 @@ export function buildSportsCar(carDef, paintDef) {
   const halfW = width * 0.5;
   const style = carDef.bodyStyle;
 
+  const pbr = getPBRKit();
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintDef.hex,
     metalness: paintDef.metalness,
     roughness: paintDef.roughness,
+    normalMap: pbr.carFlakeNormalMap,
+    normalScale: new THREE.Vector2(0.14, 0.14),
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 2.2
+    envMapIntensity: 2.25
   });
 
   const carbonMat = sharedCarbonMat;

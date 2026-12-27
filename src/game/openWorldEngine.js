@@ -44,6 +44,7 @@ import {
   buildStreetSign,
   buildResidentialHouse
 } from './cityProps.js';
+import { OpenWorldTerrain } from './openWorldTerrain.js';
 import { ENVIRONMENTS, getCarById, getPaintById, getEffectiveCarStats } from './data.js';
 
 export class OpenWorldController {
@@ -103,41 +104,12 @@ export class OpenWorldController {
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
-    // 1) Readable Coastal Terrain Ground (no double-darkening!)
-    const terrainTex = createTerrainTexture();
-    terrainTex.repeat.set(24, 24);
-    this.terrainMat = new THREE.MeshStandardMaterial({
-      map: terrainTex,
-      color: 0xaab8a6,
-      roughness: 0.92,
-      metalness: 0.02
-    });
-    const westGround = new THREE.Mesh(new THREE.PlaneGeometry(340, 440), this.terrainMat);
-    westGround.rotation.x = -Math.PI / 2;
-    westGround.position.set(-58, -0.05, 0);
-    westGround.receiveShadow = true;
+    // 1) Chunk-based Procedural Simplex Noise Terrain (rolling hills, ridged mountains, vertex-colored grass/rock/peaks, instanced boulders & pines!)
+    this.procTerrain = new OpenWorldTerrain(this.root);
+    this.terrainMat = this.procTerrain.terrainMat;
+    this.lodTimer = 0;
 
-    const eastGround = new THREE.Mesh(new THREE.PlaneGeometry(110, 440), this.terrainMat);
-    eastGround.rotation.x = -Math.PI / 2;
-    eastGround.position.set(214, -0.05, 0);
-    eastGround.receiveShadow = true;
-    this.root.add(westGround, eastGround);
-
-    // Distant coastal hill silhouettes & skyline horizon curtain around perimeter
-    const hillGeo = new THREE.ConeGeometry(1, 1, 7);
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x4b4254, roughness: 0.96 });
-    const silBoxMat = new THREE.MeshStandardMaterial({ color: 0x3b3148, roughness: 0.85, metalness: 0.2 });
-    this.hillMat = hillMat;
-    this.silBoxMat = silBoxMat;
-    for (let i = 0; i < 20; i++) {
-      const ang = (i / 20) * Math.PI * 2;
-      const dist = 255 + (i % 3) * 28;
-      const hill = new THREE.Mesh(hillGeo, hillMat);
-      hill.scale.set(55 + (i % 4) * 18, 28 + (i % 5) * 12, 55 + (i % 3) * 14);
-      hill.position.set(Math.cos(ang) * dist, 10, Math.sin(ang) * dist);
-      this.root.add(hill);
-    }
-    // Shared modern architecture kit (reused for both skyline horizon & downtown blocks)
+    // Distant skyline horizon towers framing the city perimeter
     this.archKit = createArchitectureKit();
     for (let i = 0; i < 16; i++) {
       const ang = -Math.PI * 0.8 + (i / 15) * Math.PI * 1.4;
@@ -448,7 +420,7 @@ export class OpenWorldController {
     const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x3b8a50, roughness: 0.76 });
     const treePositions = [
       [-64, 22], [-20, 22], [-64, 62], [-20, 62], [-64, 42], [-20, 42],
-      [-42, -26], [-26, -42], [-58, -58], [-16, -70], [-70, -16],
+      [-42, -26], [-26, -42], [-58, -58], [-42, -68], [-68, -42],
       [102, -52], [102, -24], [102, 24], [102, 52],
       [172, -48], [172, 0], [172, 48], [202, -68], [202, 68],
       [-150, -68], [-150, 68], [-150, 0]
@@ -836,7 +808,11 @@ export class OpenWorldController {
     const isSunset = cfg.id === 'sunset';
     const isDesert = cfg.id === 'desert';
     const isSnow = cfg.id === 'snow';
-    this.terrainMat.color.setHex(cfg.grassTint);
+    if (this.procTerrain) {
+      this.procTerrain.setEnvironment(cfg.id);
+    } else {
+      this.terrainMat.color.setHex(cfg.grassTint);
+    }
     for (const m of this.lampGlowMats) {
       m.opacity = cfg.lampGlow ? 0.62 : 0.0;
     }
@@ -1455,6 +1431,13 @@ export class OpenWorldController {
     this.updateCivilians(dt);
     this.updateActivities(dt);
     this.updateCamera(dt);
+
+    // Distance-based procedural terrain chunk LOD switching (throttled ~5Hz for zero CPU overhead)
+    this.lodTimer = (this.lodTimer || 0) - dt;
+    if (this.lodTimer <= 0 && this.procTerrain) {
+      this.lodTimer = 0.2;
+      this.procTerrain.updateLOD(this.px, this.pz, this.engine.save?.settings?.quality || 'medium');
+    }
 
     // Keep sky dome & directional shadow rig centered around player
     this.engine.world.skyGroup.position.set(this.px, 0, this.pz);

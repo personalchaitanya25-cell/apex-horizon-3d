@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getPBRKit } from './pbrKit.js';
 
 function makeSignTexture(bg, fg, text, sub = '', w = 256, h = 64) {
   const c = document.createElement('canvas');
@@ -33,13 +34,14 @@ function makeSignTexture(bg, fg, text, sub = '', w = 256, h = 64) {
  */
 export function buildPetrolStation() {
   const g = new THREE.Group();
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x3b424d, roughness: 0.90 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f6, roughness: 0.35, metalness: 0.25 });
+  const pbr = getPBRKit();
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x3b424d, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: pbr.concreteRoughMap, roughness: 0.90 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f6, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.18, 0.18), roughness: 0.34, metalness: 0.32, envMapIntensity: 1.3 });
   const accentMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
   const glowWhite = new THREE.MeshBasicMaterial({ color: 0xfff8e6 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0x4b5666, metalness: 0.78, roughness: 0.32 });
-  const pumpMat = new THREE.MeshStandardMaterial({ color: 0xd93824, roughness: 0.35, metalness: 0.2 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x16324a, metalness: 0.65, roughness: 0.08 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x5c687a, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.88, roughness: 0.28, envMapIntensity: 1.6 });
+  const pumpMat = new THREE.MeshPhysicalMaterial({ color: 0xd93824, roughness: 0.26, metalness: 0.35, clearcoat: 0.85, envMapIntensity: 1.4 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x16324a, metalness: 0.72, roughness: 0.06, clearcoat: 1.0, envMapIntensity: 2.0 });
 
   // Paved forecourt pad
   const pad = new THREE.Mesh(new THREE.BoxGeometry(28, 0.14, 22), concrete);
@@ -119,12 +121,13 @@ export function buildPetrolStation() {
  */
 export function buildServiceGarage() {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x394352, roughness: 0.72, metalness: 0.25 });
+  const pbr = getPBRKit();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x394352, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: pbr.concreteRoughMap, roughness: 0.78, metalness: 0.25 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x00d8f5, emissive: 0x0088aa, emissiveIntensity: 0.55 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x627082, metalness: 0.65, roughness: 0.42 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x728092, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.65, 0.65), metalness: 0.78, roughness: 0.36, envMapIntensity: 1.45 });
   const bayDark = new THREE.MeshBasicMaterial({ color: 0x161b24 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.90 });
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x2f3540, roughness: 0.90 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161920, normalMap: pbr.tireNormalMap, normalScale: new THREE.Vector2(0.65, 0.65), roughness: 0.90 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x2f3540, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.40, 0.40), roughnessMap: pbr.concreteRoughMap, roughness: 0.90 });
 
   const pad = new THREE.Mesh(new THREE.BoxGeometry(28, 0.14, 22), floorMat);
   pad.position.y = 0.07;
@@ -179,9 +182,10 @@ export function buildServiceGarage() {
  */
 export function buildBusStop() {
   const g = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3342, metalness: 0.78, roughness: 0.30 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x8cc8e8, transparent: true, opacity: 0.38, roughness: 0.08 });
-  const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.80 });
+  const pbr = getPBRKit();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e394a, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25), metalness: 0.88, roughness: 0.26, envMapIntensity: 1.65 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x8cc8e8, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 2.0 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.80 });
   const signMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#0e2a4d', '#ffc233', 'BUS STOP', '', 160, 48) });
 
   for (const sx of [-1.9, 1.9]) {
@@ -209,10 +213,11 @@ export function buildBusStop() {
  */
 export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, roughness: 0.80 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x2a313c, roughness: 0.55 });
-  const winMat = new THREE.MeshBasicMaterial({ color: 0xffe4ad });
-  const awningMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.65 });
+  const pbr = getPBRKit();
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: pbr.concreteRoughMap, roughness: 0.84 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x262d38, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25), metalness: 0.72, roughness: 0.38, envMapIntensity: 1.4 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x2a455e, emissive: 0xffd28a, emissiveIntensity: 0.48, metalness: 0.72, roughness: 0.12, envMapIntensity: 1.9 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: accentHex, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.30, 0.30), roughness: 0.62 });
   const signTex = makeSignTexture('#181d26', '#' + accentHex.toString(16).padStart(6, '0'), label, '', 192, 48);
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.2, 5.2), wallMat);
@@ -245,8 +250,9 @@ export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
  */
 export function buildParkBench() {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.85 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x222730, metalness: 0.72, roughness: 0.38 });
+  const pbr = getPBRKit();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8d5b34, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.84 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x222730, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.24, 0.24), metalness: 0.82, roughness: 0.34, envMapIntensity: 1.4 });
   const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.10, 0.56), wood);
   seat.position.y = 0.48;
   const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.48, 0.09), wood);

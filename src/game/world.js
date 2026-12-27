@@ -10,6 +10,7 @@ import {
 } from './textures.js';
 import { createSkyShaderMaterial, syncSkyUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
+import { getPBRKit } from './pbrKit.js';
 
 const CHUNK_LEN = 60;
 const CHUNK_COUNT = 6;
@@ -54,15 +55,21 @@ export class HighwayWorld {
     this.roadMat.roughnessMap.repeat.set(1, 3);
     this.roadMat.normalMap.repeat.set(1, 3);
 
+    const pbr = getPBRKit();
     this.barrierMat = new THREE.MeshStandardMaterial({
       map: this.barrierTex,
-      roughness: 0.68,
+      normalMap: pbr.concreteNormalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: pbr.concreteRoughMap,
+      roughness: 0.78,
       metalness: 0.08,
       color: 0xf0f3f7
     });
 
     this.groundMat = new THREE.MeshStandardMaterial({
       map: this.terrainTex,
+      normalMap: pbr.concreteNormalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
       color: 0xaab8a6,
       roughness: 0.92,
       metalness: 0.02
@@ -70,15 +77,36 @@ export class HighwayWorld {
 
     this.poleMat = new THREE.MeshStandardMaterial({
       color: 0x3b4454,
+      normalMap: pbr.brushedNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
+      roughnessMap: pbr.brushedRoughMap,
       roughness: 0.34,
-      metalness: 0.85
+      metalness: 0.88,
+      envMapIntensity: 1.5
     });
 
-    this.trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4b30, roughness: 0.92 });
+    this.trunkMat = new THREE.MeshStandardMaterial({
+      color: 0x6b4b30,
+      normalMap: pbr.barkNormalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.92
+    });
     this.foliageMat = new THREE.MeshStandardMaterial({ color: 0x2b6e44, roughness: 0.76 });
     this.foliageAltMat = new THREE.MeshStandardMaterial({ color: 0x38824e, roughness: 0.78 });
-    this.rockMat = new THREE.MeshStandardMaterial({ color: 0x4b4254, roughness: 0.95, metalness: 0.04 });
-    this.rockFarMat = new THREE.MeshStandardMaterial({ color: 0x695060, roughness: 0.98, metalness: 0.02 });
+    this.rockMat = new THREE.MeshStandardMaterial({
+      color: 0x4b4254,
+      normalMap: pbr.rockNormalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.94,
+      metalness: 0.04
+    });
+    this.rockFarMat = new THREE.MeshStandardMaterial({
+      color: 0x695060,
+      normalMap: pbr.rockNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.98,
+      metalness: 0.02
+    });
     this.skylineSilMat = new THREE.MeshStandardMaterial({ color: 0x2c2b40, roughness: 0.85, metalness: 0.25 });
     this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe8ba });
     this.sharedLampHaloMat = new THREE.SpriteMaterial({
@@ -433,6 +461,10 @@ export class HighwayWorld {
     this.quality = quality;
     const isPotato = quality === 'potato';
     this.roadMat.normalScale.set(isPotato ? 0.0 : 0.42, isPotato ? 0.0 : 0.42);
+    this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.55, isPotato ? 0.0 : 0.55);
+    this.groundMat.normalScale.set(isPotato ? 0.0 : 0.24, isPotato ? 0.0 : 0.24);
+    this.rockMat.normalScale.set(isPotato ? 0.0 : 0.75, isPotato ? 0.0 : 0.75);
+    this.poleMat.normalScale.set(isPotato ? 0.0 : 0.28, isPotato ? 0.0 : 0.28);
     if (isPotato && this._envRT) {
       this.scene.environment = null;
     } else if (!isPotato && this._envRT) {

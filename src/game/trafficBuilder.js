@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createContactShadowTexture, createGlowTexture } from './textures.js';
+import { getPBRKit } from './pbrKit.js';
 
 let cache = null;
 
@@ -62,6 +63,7 @@ function ensureCache() {
     return new THREE.LatheGeometry(pts, 16).rotateZ(Math.PI / 2);
   };
 
+  const pbr = getPBRKit();
   cache = {
     geo: {
       sedanBody: sedanBodyGeo,
@@ -84,17 +86,17 @@ function ensureCache() {
       shadowPlane: new THREE.PlaneGeometry(1, 1)
     },
     mat: {
-      tire:      new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.88 }),
-      rim:       new THREE.MeshStandardMaterial({ color: 0xd0dae6, metalness: 0.92, roughness: 0.20, envMapIntensity: 1.6 }),
-      barrel:    new THREE.MeshStandardMaterial({ color: 0x1f252e, metalness: 0.65, roughness: 0.48 }),
-      glass:     new THREE.MeshPhysicalMaterial({ color: 0x0c1a2a, metalness: 0.85, roughness: 0.05, clearcoat: 1.0, envMapIntensity: 2.1 }),
+      tire:      new THREE.MeshStandardMaterial({ color: 0x161920, normalMap: pbr.tireNormalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.88 }),
+      rim:       new THREE.MeshStandardMaterial({ color: 0xd4dde8, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.24, 0.24), metalness: 0.94, roughness: 0.19, envMapIntensity: 1.75 }),
+      barrel:    new THREE.MeshStandardMaterial({ color: 0x1f252e, metalness: 0.68, roughness: 0.46 }),
+      glass:     new THREE.MeshPhysicalMaterial({ color: 0x0c1a2a, metalness: 0.86, roughness: 0.05, clearcoat: 1.0, envMapIntensity: 2.15 }),
       tail:      new THREE.MeshBasicMaterial({ color: 0xff2838 }),
       head:      new THREE.MeshBasicMaterial({ color: 0xfff9e2 }),
       amber:     new THREE.MeshBasicMaterial({ color: 0xf7ae12 }),
       plate:     new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.4 }),
       darkFrame: new THREE.MeshStandardMaterial({ color: 0x161a21, roughness: 0.78 }),
-      chromeRail:new THREE.MeshStandardMaterial({ color: 0xd4dce6, metalness: 0.94, roughness: 0.18 }),
-      truckCab:  new THREE.MeshPhysicalMaterial({ color: 0x2f435c, metalness: 0.64, roughness: 0.24, clearcoat: 0.85, envMapIntensity: 1.5 }),
+      chromeRail:new THREE.MeshStandardMaterial({ color: 0xd8e0ea, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.24, 0.24), metalness: 0.95, roughness: 0.18, envMapIntensity: 1.7 }),
+      truckCab:  new THREE.MeshPhysicalMaterial({ color: 0x2f435c, normalMap: pbr.carFlakeNormalMap, normalScale: new THREE.Vector2(0.12, 0.12), metalness: 0.66, roughness: 0.24, clearcoat: 0.88, envMapIntensity: 1.6 }),
       busPod:    new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.45 }),
       orange:    new THREE.MeshStandardMaterial({ color: 0xff621a, roughness: 0.45 }),
       white:     new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.35 }),
@@ -114,13 +116,13 @@ function ensureCache() {
       0xc65b2b, // Sunset Copper
       0x276fb8  // Electric Blue
     ].map(
-      (color) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.64, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.85 })
+      (color) => new THREE.MeshPhysicalMaterial({ color, normalMap: pbr.carFlakeNormalMap, normalScale: new THREE.Vector2(0.12, 0.12), metalness: 0.66, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.9 })
     ),
     truckMats: [0xedf1f5, 0xd4dde6, 0xe8bc3a, 0x3b658f, 0xd46224].map(
-      (color) => new THREE.MeshStandardMaterial({ color, metalness: 0.24, roughness: 0.46 })
+      (color) => new THREE.MeshStandardMaterial({ color, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.42, 0.42), metalness: 0.32, roughness: 0.48, envMapIntensity: 1.15 })
     ),
     busMats: [0x1a5fa6, 0xe4b21c, 0xc7362e, 0x1e7d62, 0xe8edf3].map(
-      (color) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.50, roughness: 0.24, clearcoat: 0.88, envMapIntensity: 1.55 })
+      (color) => new THREE.MeshPhysicalMaterial({ color, normalMap: pbr.carFlakeNormalMap, normalScale: new THREE.Vector2(0.12, 0.12), metalness: 0.52, roughness: 0.24, clearcoat: 0.90, envMapIntensity: 1.6 })
     )
   };
   return cache;

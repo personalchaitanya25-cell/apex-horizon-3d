@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createBuildingMaterialMaps } from './textures.js';
+import { getPBRKit } from './pbrKit.js';
 
 /**
  * Shared reusable modern architecture palette & factory used across
@@ -110,12 +111,31 @@ export function createArchitectureKit() {
     }));
   }
 
-  const trimDarkMat = new THREE.MeshStandardMaterial({ color: 0x202733, metalness: 0.58, roughness: 0.40, envMapIntensity: 1.25 });
-  const trimLightMat = new THREE.MeshStandardMaterial({ color: 0xc8cfd8, metalness: 0.42, roughness: 0.48, envMapIntensity: 1.15 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd0d9e4, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.65 });
-  const roofDeckMat = new THREE.MeshStandardMaterial({ color: 0x282e38, metalness: 0.12, roughness: 0.88 });
-  const hvacMat = new THREE.MeshStandardMaterial({ color: 0x5c6674, metalness: 0.36, roughness: 0.62 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: 0x18212d, metalness: 0.68, roughness: 0.30, envMapIntensity: 1.4 });
+  const pbr = getPBRKit();
+  const trimDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x202733, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.30, 0.30),
+    roughnessMap: pbr.brushedRoughMap, metalness: 0.64, roughness: 0.42, envMapIntensity: 1.35
+  });
+  const trimLightMat = new THREE.MeshStandardMaterial({
+    color: 0xc8cfd8, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: pbr.concreteRoughMap, metalness: 0.36, roughness: 0.56, envMapIntensity: 1.15
+  });
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xd4dde8, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: pbr.brushedRoughMap, metalness: 0.90, roughness: 0.24, envMapIntensity: 1.75
+  });
+  const roofDeckMat = new THREE.MeshStandardMaterial({
+    color: 0x282e38, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.50, 0.50),
+    roughnessMap: pbr.concreteRoughMap, metalness: 0.10, roughness: 0.90
+  });
+  const hvacMat = new THREE.MeshStandardMaterial({
+    color: 0x5c6674, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.35, 0.35),
+    metalness: 0.48, roughness: 0.54, envMapIntensity: 1.2
+  });
+  const awningMat = new THREE.MeshStandardMaterial({
+    color: 0x18212d, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25),
+    metalness: 0.74, roughness: 0.28, envMapIntensity: 1.5
+  });
   const balconyGlassMat = new THREE.MeshStandardMaterial({
     color: 0x7cb0d4,
     metalness: 0.65,

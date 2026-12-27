@@ -244,14 +244,14 @@ export class GameEngine {
       this.adaptiveDpr = 0.82;
       this.renderer.setPixelRatio(0.82);
       this.renderer.shadowMap.enabled = false;
-      this.camera.far = 260;
+      this.camera.far = 405;
       this.camera.updateProjectionMatrix();
     } else if (q === 'low') {
       this.maxTargetDpr = 1.0;
       this.adaptiveDpr = 1.0;
       this.renderer.setPixelRatio(1.0);
       this.renderer.shadowMap.enabled = false;
-      this.camera.far = 360;
+      this.camera.far = 420;
       this.camera.updateProjectionMatrix();
     } else if (q === 'high') {
       this.maxTargetDpr = Math.min(nativeDpr, 2.0);
