@@ -7,6 +7,12 @@ import {
   createGrandstandTexture
 } from './textures.js';
 import { createArchitectureKit } from './architecture.js';
+import {
+  getInstancedPropKit,
+  ChunkedInstancedManager,
+  createRng,
+  makeTint
+} from './proceduralInstancing.js';
 
 export const TRACK_ROAD_HALF = 8.4; // Wider 4-lane racing circuit (16.8m asphalt) for thrilling overtakes
 export const TRACK_SHOULDER = 1.6;
@@ -323,10 +329,10 @@ export class RaceCircuit {
       map: roadTex.colorMap,
       roughnessMap: roadTex.roughMap,
       normalMap: roadTex.normalMap,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.92,
-      metalness: 0.05,
-      envMapIntensity: 0.95,
+      normalScale: new THREE.Vector2(0.56, 0.56),
+      roughness: 0.95,
+      metalness: 0.03,
+      envMapIntensity: 0.76,
       color: 0xe6eaf2,
       side: THREE.DoubleSide
     });
@@ -440,121 +446,243 @@ export class RaceCircuit {
       }
     }
 
-    // 7) Trackside Streetlamps, Palms, Corner Chevron Signs & City Skyline (shared materials/geometries!)
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x363f4d, metalness: 0.80, roughness: 0.38 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0 });
+    // 7) Chunked GPU-Instanced Trackside Props, Palms, Trees, Grass, Rocks, Curbs & Background Buildings
     const lampGlowTex = createGlowTexture('rgba(255,214,140,0.92)', 'rgba(255,150,50,0)');
     const sharedLampHaloMat = new THREE.SpriteMaterial({
       map: lampGlowTex, transparent: true, opacity: 0.68, blending: THREE.AdditiveBlending, depthWrite: false
     });
     this.lampGlowMats.push(sharedLampHaloMat);
 
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4129, roughness: 0.92 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x24623d, roughness: 0.78 });
-    const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x2f7042, roughness: 0.80 });
     const chevMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
-    const postGeo = new THREE.CylinderGeometry(0.10, 0.15, 7.4, 6);
-    const armGeo = new THREE.BoxGeometry(2.5, 0.12, 0.14);
-    const bulbGeo = new THREE.BoxGeometry(0.68, 0.1, 0.26);
     const chevGeo = new THREE.BoxGeometry(0.18, 0.95, 2.2);
-    const trunkGeo = new THREE.CylinderGeometry(0.13, 0.24, 1, 6);
-    const leafGeoA = new THREE.BoxGeometry(0.40, 0.05, 1.45);
-    const leafGeoB = new THREE.BoxGeometry(0.28, 0.04, 1.30);
-    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const curbGeo = new THREE.BoxGeometry(0.55, 0.05, 3.2);
     const curbRedMat = new THREE.MeshStandardMaterial({ color: 0xd9382e, roughness: 0.68 });
     const curbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.62 });
     this.archKit = createArchitectureKit();
+    this.propKit = getInstancedPropKit();
+
+    const pk = this.propKit;
+    this.instancedProps = new ChunkedInstancedManager(this.root, 140);
+    const ip = this.instancedProps;
+    ip.registerLayer('lampPole',   { geoHi: pk.geo.lampPoleGeo,     mat: pk.mat.poleMat,     category: 'prop',     shuffleGroup: 'lamp',    lodDist: 180, maxDist: 420 });
+    ip.registerLayer('lampBulb',   { geoHi: pk.geo.lampBulbGeo,     mat: pk.mat.bulbMat,     category: 'prop',     shuffleGroup: 'lamp',    lodDist: 180, maxDist: 420 });
+    ip.registerLayer('curbRed',    { geoHi: curbGeo,                mat: curbRedMat,         category: 'prop',     lodDist: 180, maxDist: 380 });
+    ip.registerLayer('curbWhite',  { geoHi: curbGeo,                mat: curbWhiteMat,       category: 'prop',     lodDist: 180, maxDist: 380 });
+    ip.registerLayer('chevron',    { geoHi: chevGeo,                mat: chevMat,            category: 'prop',     lodDist: 180, maxDist: 400 });
+    ip.registerLayer('palmTrunk',  { geoHi: pk.geo.palmTrunkGeo,    geoLo: pk.geo.palmTrunkLowGeo, mat: pk.mat.trunkMat, category: 'tree', shuffleGroup: 'palm', lodDist: 180, maxDist: 420, castShadow: true });
+    ip.registerLayer('palmCrown',  { geoHi: pk.geo.palmCrownHiGeo,  geoLo: pk.geo.palmCrownLoGeo,  mat: pk.mat.palmLeafMat, category: 'tree', shuffleGroup: 'palm', lodDist: 155, maxDist: 420, castShadow: true });
+    ip.registerLayer('pineTrunk',  { geoHi: pk.geo.pineTrunkGeo,    mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'pine',    lodDist: 190, maxDist: 430, castShadow: true });
+    ip.registerLayer('pineCanopy', { geoHi: pk.geo.pineCanopyHiGeo, geoLo: pk.geo.pineCanopyLoGeo, mat: pk.mat.pineLeafMat, category: 'tree', shuffleGroup: 'pine', lodDist: 165, maxDist: 430, castShadow: true });
+    ip.registerLayer('parkTrunk',  { geoHi: pk.geo.parkTrunkGeo,    mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'park',    lodDist: 190, maxDist: 420, castShadow: true });
+    ip.registerLayer('parkCanopy', { geoHi: pk.geo.parkCanopyHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'park', lodDist: 160, maxDist: 420, castShadow: true });
+    ip.registerLayer('shrub',      { geoHi: pk.geo.shrubHiGeo,      geoLo: pk.geo.shrubLoGeo, mat: pk.mat.shrubMat, category: 'shrub', lodDist: 120, maxDist: 280, castShadow: true });
+    ip.registerLayer('grass',      { geoHi: pk.geo.grassTuftHiGeo,  geoLo: pk.geo.grassTuftLoGeo, mat: pk.mat.grassMat, category: 'grass', lodDist: 85, maxDist: 190 });
+    ip.registerLayer('rock',       { geoHi: pk.geo.rockHiGeo,       geoLo: pk.geo.rockLoGeo, mat: pk.mat.rockMat, category: 'rock', lodDist: 135, maxDist: 340, castShadow: true });
+    ip.registerLayer('propShadow', { geoHi: pk.geo.contactShadowGeo, mat: pk.mat.contactShadowMat, category: 'prop', lodDist: 190, maxDist: 260 });
+    ip.registerLayer('bgTower0',   { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[0], category: 'building', shuffleGroup: 'bg0', lodDist: 320, maxDist: 650 });
+    ip.registerLayer('bgCap0',     { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg0', lodDist: 320, maxDist: 650 });
+    ip.registerLayer('bgTower1',   { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[1], category: 'building', shuffleGroup: 'bg1', lodDist: 320, maxDist: 650 });
+    ip.registerLayer('bgCap1',     { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg1', lodDist: 320, maxDist: 650 });
+    ip.registerLayer('bgTower2',   { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[2], category: 'building', shuffleGroup: 'bg2', lodDist: 320, maxDist: 650 });
+    ip.registerLayer('bgCap2',     { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg2', lodDist: 320, maxDist: 650 });
+
+    const rng = createRng(31415);
+    const dummy = new THREE.Object3D();
+
+    const addShadowDisc = (x, z, radius) => {
+      dummy.position.set(x, -0.04, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(radius * 2, 1, radius * 2);
+      dummy.updateMatrix();
+      ip.addInstance('propShadow', x, z, dummy.matrix.clone());
+    };
+
+    // Fast minimum distance to circuit spline (sampled every 2 frames = 210 checks) so zero props ever hit road!
+    const isClearOfTrack = (x, z, minClear = TRACK_FULL_HALF + 4.0) => {
+      const minSq = minClear * minClear;
+      for (let k = 0; k < this.samples; k += 2) {
+        const fp = this.frames[k].pos;
+        const dx = x - fp.x;
+        const dz = z - fp.z;
+        if (dx * dx + dz * dz < minSq) return false;
+      }
+      return true;
+    };
+
+    const addPalm = (x, z, h) => {
+      const lean = (rng() - 0.5) * 0.16;
+      const yaw = rng() * Math.PI * 2;
+      dummy.position.set(x, -0.04, z);
+      dummy.rotation.set(0, 0, lean);
+      dummy.scale.set(1, h, 1);
+      dummy.updateMatrix();
+      ip.addInstance('palmTrunk', x, z, dummy.matrix.clone(), makeTint(rng, 0.86, 1.12, 0.05));
+
+      const cs = 0.84 + rng() * 0.30;
+      dummy.position.set(x - Math.sin(lean) * h, h * Math.cos(lean) - 0.14, z);
+      dummy.rotation.set(0, yaw, lean * 0.65);
+      dummy.scale.set(cs, cs, cs);
+      dummy.updateMatrix();
+      ip.addInstance('palmCrown', x, z, dummy.matrix.clone(), makeTint(rng, 0.80, 1.16, 0.08));
+      addShadowDisc(x, z, 2.8 * cs);
+    };
 
     for (let i = 0; i < this.samples; i += 10) {
       const f = this.frames[i];
       const ang = Math.atan2(f.tangent.x, f.tangent.z);
       const k = this.curvatures[i];
 
-      // Alternate side streetlamps (shared halo material!)
+      // Instanced streetlamps (merged post+arm + bulb; halo sprite kept shared)
       for (const side of (i % 20 === 0 ? [-1, 1] : [1])) {
         const px = f.pos.x + f.right.x * side * (TRACK_FULL_HALF + 1.0);
         const pz = f.pos.z + f.right.z * side * (TRACK_FULL_HALF + 1.0);
-        const lamp = new THREE.Group();
-        lamp.position.set(px, 0, pz);
-        lamp.rotation.y = ang;
-        const post = new THREE.Mesh(postGeo, poleMat);
-        post.position.y = 3.7;
-        const arm = new THREE.Mesh(armGeo, poleMat);
-        arm.position.set(-side * 1.15, 7.35, 0);
-        const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-        bulb.position.set(-side * 2.1, 7.25, 0);
+
+        // lampPoleGeo arm extends along +X local; after rotation.y = ang, local +X = (cos(ang), 0, -sin(ang)) = -right
+        // So align arm inward toward track center:
+        const inDirX = -f.right.x * side;
+        const inDirZ = -f.right.z * side;
+        const armYaw = Math.atan2(-inDirZ, inDirX);
+
+        dummy.position.set(px, 0, pz);
+        dummy.rotation.set(0, armYaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        ip.addInstance('lampPole', px, pz, dummy.matrix.clone());
+
+        const bx = px + inDirX * 2.1;
+        const bz = pz + inDirZ * 2.1;
+        dummy.position.set(bx, 7.25, bz);
+        dummy.rotation.set(0, ang, 0);
+        dummy.updateMatrix();
+        ip.addInstance('lampBulb', bx, bz, dummy.matrix.clone());
+
         const halo = new THREE.Sprite(sharedLampHaloMat);
-        halo.position.set(-side * 2.1, 7.1, 0);
+        halo.position.set(bx, 7.1, bz);
         halo.scale.set(4.6, 4.6, 1);
-        lamp.add(post, arm, bulb, halo);
-        this.root.add(lamp);
+        this.root.add(halo);
       }
 
-      // Sleek low-profile red/white apex rumble curbs tucked cleanly along shoulder edge
+      // Instanced low-profile red/white apex rumble curbs
       if (Math.abs(k) > 0.0042) {
         const innerSide = k > 0 ? 1 : -1;
         for (let sub = 0; sub < 4; sub++) {
           const cf = this.frames[(i + sub * 2) % this.samples];
           const cx = cf.pos.x + cf.right.x * innerSide * (TRACK_ROAD_HALF + 0.38);
           const cz = cf.pos.z + cf.right.z * innerSide * (TRACK_ROAD_HALF + 0.38);
-          const curb = new THREE.Mesh(unitBoxGeo, sub % 2 === 0 ? curbRedMat : curbWhiteMat);
-          curb.scale.set(0.55, 0.05, 3.2);
-          curb.position.set(cx, 0.02, cz);
-          curb.rotation.y = Math.atan2(cf.tangent.x, cf.tangent.z);
-          this.root.add(curb);
+          dummy.position.set(cx, 0.02, cz);
+          dummy.rotation.set(0, Math.atan2(cf.tangent.x, cf.tangent.z), 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          ip.addInstance(sub % 2 === 0 ? 'curbRed' : 'curbWhite', cx, cz, dummy.matrix.clone());
         }
       }
+
+      // Instanced corner chevron boards
       if (Math.abs(k) > 0.0055) {
         const outerSide = k > 0 ? -1 : 1;
         const bx = f.pos.x + f.right.x * outerSide * (TRACK_FULL_HALF + 0.65);
         const bz = f.pos.z + f.right.z * outerSide * (TRACK_FULL_HALF + 0.65);
-        const board = new THREE.Mesh(chevGeo, chevMat);
-        board.position.set(bx, 1.85, bz);
-        board.rotation.y = ang;
-        this.root.add(board);
+        dummy.position.set(bx, 1.85, bz);
+        dummy.rotation.set(0, ang, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        ip.addInstance('chevron', bx, bz, dummy.matrix.clone());
       }
 
-      // Arched palm trees along circuit (shared geometries for fast mobile draw)
-      if (i % 10 === 0 && Math.abs(i - 0) > 25) {
+      // Instanced palm trees flanking the circuit
+      if (i % 10 === 0 && i > 25) {
         for (const side of [-1, 1]) {
-          if (Math.random() > 0.6) continue;
-          const distOut = TRACK_FULL_HALF + 5.5 + Math.random() * 5.0;
+          if (rng() > 0.62) continue;
+          const distOut = TRACK_FULL_HALF + 5.5 + rng() * 5.2;
           const tx = f.pos.x + f.right.x * side * distOut;
           const tz = f.pos.z + f.right.z * side * distOut;
-          const tree = new THREE.Group();
-          tree.position.set(tx, 0, tz);
-          const h = 6 + Math.random() * 2.8;
-          const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-          trunk.scale.set(1, h, 1);
-          trunk.position.y = h * 0.5;
-          tree.add(trunk);
-          const fm = Math.random() > 0.5 ? leafMat : leafAltMat;
-          for (let fr = 0; fr < 6; fr++) {
-            const pvt = new THREE.Group();
-            pvt.position.y = h;
-            pvt.rotation.y = (fr / 6) * Math.PI * 2;
-            const l1 = new THREE.Mesh(leafGeoA, fm);
-            l1.position.set(0, 0.16, 0.68);
-            l1.rotation.x = -0.22;
-            const l2 = new THREE.Mesh(leafGeoB, fm);
-            l2.position.set(0, -0.18, 1.88);
-            l2.rotation.x = 0.46;
-            pvt.add(l1, l2);
-            tree.add(pvt);
+          if (!isClearOfTrack(tx, tz, TRACK_FULL_HALF + 3.2)) continue;
+          addPalm(tx, tz, 6.0 + rng() * 3.0);
+        }
+      }
+
+      // Procedural grass tufts, shrubs, rocks & background trees along every track frame
+      for (const side of [-1, 1]) {
+        // Grass tufts just past outer barrier
+        for (let g = 0; g < 3; g++) {
+          const distOut = TRACK_FULL_HALF + 3.0 + rng() * 24.0;
+          const gx = f.pos.x + f.right.x * side * distOut + (rng() - 0.5) * 8;
+          const gz = f.pos.z + f.right.z * side * distOut + (rng() - 0.5) * 8;
+          if (!isClearOfTrack(gx, gz, TRACK_FULL_HALF + 2.2)) continue;
+          const sc = 0.72 + rng() * 0.90;
+          dummy.position.set(gx, -0.06, gz);
+          dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          dummy.scale.set(sc, sc * (0.75 + rng() * 0.65), sc);
+          dummy.updateMatrix();
+          ip.addInstance('grass', gx, gz, dummy.matrix.clone(), makeTint(rng, 0.78, 1.18, 0.10));
+        }
+
+        // Roadside shrub
+        if (rng() < 0.75) {
+          const distOut = TRACK_FULL_HALF + 4.0 + rng() * 14.0;
+          const sx = f.pos.x + f.right.x * side * distOut;
+          const sz = f.pos.z + f.right.z * side * distOut;
+          if (isClearOfTrack(sx, sz, TRACK_FULL_HALF + 2.8)) {
+            const sc = 0.75 + rng() * 0.85;
+            dummy.position.set(sx, -0.06, sz);
+            dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+            dummy.scale.set(sc * (0.9 + rng() * 0.4), sc * (0.8 + rng() * 0.4), sc * (0.9 + rng() * 0.4));
+            dummy.updateMatrix();
+            ip.addInstance('shrub', sx, sz, dummy.matrix.clone(), makeTint(rng, 0.78, 1.16, 0.08));
+            addShadowDisc(sx, sz, 1.45 * sc);
           }
-          this.root.add(tree);
+        }
+
+        // Outskirt rock outcrop
+        if (rng() < 0.55) {
+          const distOut = TRACK_FULL_HALF + 11.0 + rng() * 44.0;
+          const rx = f.pos.x + f.right.x * side * distOut;
+          const rz = f.pos.z + f.right.z * side * distOut;
+          if (isClearOfTrack(rx, rz, TRACK_FULL_HALF + 6.0)) {
+            const sc = 0.9 + rng() * 2.2;
+            dummy.position.set(rx, -0.10, rz);
+            dummy.rotation.set((rng() - 0.5) * 0.3, rng() * Math.PI * 2, (rng() - 0.5) * 0.3);
+            dummy.scale.set(sc * (0.9 + rng() * 0.55), sc * (0.58 + rng() * 0.5), sc * (0.9 + rng() * 0.5));
+            dummy.updateMatrix();
+            ip.addInstance('rock', rx, rz, dummy.matrix.clone(), makeTint(rng, 0.76, 1.14, 0.07));
+            addShadowDisc(rx, rz, 1.8 * sc);
+          }
+        }
+
+        // Background pine/broadleaf tree groves
+        if (rng() < 0.85) {
+          const distOut = TRACK_FULL_HALF + 14.0 + rng() * 46.0;
+          const tx = f.pos.x + f.right.x * side * distOut;
+          const tz = f.pos.z + f.right.z * side * distOut;
+          if (isClearOfTrack(tx, tz, TRACK_FULL_HALF + 8.5)) {
+            const sc = 0.9 + rng() * 0.75;
+            dummy.position.set(tx, -0.08, tz);
+            dummy.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+            dummy.scale.set(sc, sc * (0.92 + rng() * 0.4), sc);
+            dummy.updateMatrix();
+            const tm = dummy.matrix.clone();
+            if (rng() < 0.58) {
+              ip.addInstance('pineTrunk', tx, tz, tm, makeTint(rng, 0.85, 1.12, 0.05));
+              ip.addInstance('pineCanopy', tx, tz, tm, makeTint(rng, 0.80, 1.16, 0.08));
+              addShadowDisc(tx, tz, 3.2 * sc);
+            } else {
+              ip.addInstance('parkTrunk', tx, tz, tm, makeTint(rng, 0.85, 1.12, 0.05));
+              ip.addInstance('parkCanopy', tx, tz, tm, makeTint(rng, 0.82, 1.16, 0.09));
+              addShadowDisc(tx, tz, 3.5 * sc);
+            }
+          }
         }
       }
 
       // 6-style varied modern architectural city skyline framing the circuit!
       if (i % 30 === 0) {
         for (const side of [-1, 1]) {
-          const distOut = TRACK_FULL_HALF + 28 + Math.random() * 32;
+          const distOut = TRACK_FULL_HALF + 28 + rng() * 32;
           const bx = f.pos.x + f.right.x * side * distOut;
           const bz = f.pos.z + f.right.z * side * distOut;
-          const bw = 14 + Math.random() * 14;
-          const bh = 22 + Math.random() * 48;
-          const bd = 14 + Math.random() * 14;
+          const bw = 14 + rng() * 14;
+          const bh = 22 + rng() * 48;
+          const bd = 14 + rng() * 14;
           const variant = (Math.floor(i / 30) * 2 + (side > 0 ? 1 : 0)) % 6;
           const archStyle = (Math.floor(i / 30) + (side > 0 ? 3 : 0)) % 6;
           const bGroup = this.archKit.buildBuilding(bw, bh, bd, variant, archStyle);
@@ -563,6 +691,45 @@ export class RaceCircuit {
           this.root.add(bGroup);
         }
       }
+
+      // Extra GPU-instanced skyline towers filling outer horizon gaps in 3 facade styles
+      if (i % 15 === 0) {
+        for (const side of [-1, 1]) {
+          const distOut = TRACK_FULL_HALF + 64 + rng() * 68;
+          const bx = f.pos.x + f.right.x * side * distOut;
+          const bz = f.pos.z + f.right.z * side * distOut;
+          if (!isClearOfTrack(bx, bz, TRACK_FULL_HALF + 32)) continue;
+          const bw = 13 + rng() * 17;
+          const bd = 13 + rng() * 16;
+          const bh = 20 + rng() * 46;
+          dummy.position.set(bx, -0.6, bz);
+          dummy.rotation.set(0, ang + (rng() - 0.5) * 0.4, 0);
+          dummy.scale.set(bw, bh, bd);
+          dummy.updateMatrix();
+          const bm = dummy.matrix.clone();
+          const styleIdx = (Math.floor(i / 15) + (side > 0 ? 1 : 0)) % 3;
+          ip.addInstance(`bgTower${styleIdx}`, bx, bz, bm, makeTint(rng, 0.78, 1.10, 0.06));
+          ip.addInstance(`bgCap${styleIdx}`, bx, bz, bm);
+        }
+      }
+    }
+
+    ip.build(4242);
+    ip.update(0, 0, 'medium');
+  }
+
+  updateLOD(px, pz, quality = 'medium') {
+    this._lastLodX = px;
+    this._lastLodZ = pz;
+    if (this.instancedProps) {
+      this.instancedProps.update(px, pz, quality);
+    }
+  }
+
+  setQuality(quality = 'medium') {
+    if (this.propKit) this.propKit.setQuality(quality);
+    if (this.instancedProps) {
+      this.instancedProps.update(this._lastLodX || 0, this._lastLodZ || 0, quality);
     }
   }
 
@@ -574,6 +741,9 @@ export class RaceCircuit {
     }
     if (this.archKit) {
       this.archKit.setEnvironment(cfg);
+    }
+    if (this.propKit) {
+      this.propKit.setEnvironment(cfg.id);
     }
   }
 

@@ -642,6 +642,14 @@ export class RaceController {
       if (this.phase !== 'countdown') r.mesh.setNitro(r.isNitro, time);
     }
 
+    // Distance-based GPU instancing LOD & culling around the player (~5 Hz, zero GC)
+    this._lodTimer = (this._lodTimer || 0) - dt;
+    if (this._lodTimer <= 0 && this.playerRacer) {
+      this._lodTimer = 0.2;
+      const q = this.engine.save?.settings?.quality || 'medium';
+      this.circuit.updateLOD(this.playerRacer.worldPos.x, this.playerRacer.worldPos.z, q);
+    }
+
     // Keep sky dome & sun horizon centered around the moving player on the circuit
     this.engine.world.skyGroup.position.set(this.playerRacer.worldPos.x, 0, this.playerRacer.worldPos.z);
 

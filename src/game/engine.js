@@ -286,6 +286,13 @@ export class GameEngine {
     const envId = s.environment || 'sunset';
     const envCfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
     this.world.setQuality?.(q);
+    this.race.circuit.setQuality?.(q);
+    if (this.openWorld.instancedProps) {
+      this.openWorld.instancedProps.update(this.openWorld.px, this.openWorld.pz, q);
+    }
+    if (this.openWorld.procTerrain) {
+      this.openWorld.procTerrain.updateLOD(this.openWorld.px, this.openWorld.pz, q);
+    }
     this.world.setEnvironment(envId, this.lights);
     this.race.setEnvironment(envCfg);
     this.openWorld.setEnvironment(envCfg);
@@ -297,6 +304,9 @@ export class GameEngine {
   setEnvironment(envId) {
     const envCfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
     this.world.setEnvironment(envId, this.lights);
+    if (envCfg.dirPos) {
+      this.lights.dir.position.set(...envCfg.dirPos);
+    }
     this.race.setEnvironment(envCfg);
     this.openWorld.setEnvironment(envCfg);
     this.playerCar?.setEnvironmentLights?.(envId === 'sunset');

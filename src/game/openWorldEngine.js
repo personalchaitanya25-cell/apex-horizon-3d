@@ -27,8 +27,11 @@ import {
   createCoinTexture,
   createCityRoadTextures,
   createCrosswalkTexture,
-  createSidewalkTexture
+  createSidewalkTexture,
+  createSidewalkMaps
 } from './textures.js';
+import { getPBRKit } from './pbrKit.js';
+import { createNoiseTerrainTextures } from './noise.js';
 import { createWaterShaderMaterial, syncWaterUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
 import { buildSportsCar } from './carBuilder.js';
@@ -44,7 +47,14 @@ import {
   buildStreetSign,
   buildResidentialHouse
 } from './cityProps.js';
-import { OpenWorldTerrain } from './openWorldTerrain.js';
+import { OpenWorldTerrain, sampleProceduralHeight } from './openWorldTerrain.js';
+import {
+  getInstancedPropKit,
+  buildInstancedMesh,
+  ChunkedInstancedManager,
+  createRng,
+  makeTint
+} from './proceduralInstancing.js';
 import { ENVIRONMENTS, getCarById, getPaintById, getEffectiveCarStats } from './data.js';
 
 export class OpenWorldController {
@@ -136,6 +146,11 @@ export class OpenWorldController {
     const bollardGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
     const harborRailMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, metalness: 0.78, roughness: 0.28 });
 
+    this.propKit = getInstancedPropKit();
+    const dummyB = new THREE.Object3D();
+    const bollardPostItems = [];
+    const bollardCapItems = [];
+
     for (const [sx, side] of [[BAY_WATER.minX - 1.2, -1], [BAY_WATER.maxX + 1.2, 1]]) {
       const bank = new THREE.Mesh(unitBox, wallMat);
       bank.scale.set(2.8, 2.8, 440);
@@ -155,17 +170,20 @@ export class OpenWorldController {
       hRail.position.set(sx + side * 1.1, 1.02, 0);
       this.root.add(hRail);
 
-      // Waterfront bollards with warm glow caps every 24m
+      // Collect waterfront bollard transforms for GPU instancing
       for (let bz = -168; bz <= 168; bz += 24) {
-        const post = new THREE.Mesh(unitBox, bollardMat);
-        post.scale.set(0.28, 1.08, 0.28);
-        post.position.set(sx + side * 1.1, 0.54, bz);
-        const cap = new THREE.Mesh(unitBox, bollardGlowMat);
-        cap.scale.set(0.22, 0.18, 0.22);
-        cap.position.set(sx + side * 1.1, 1.14, bz);
-        this.root.add(post, cap);
+        dummyB.position.set(sx + side * 1.1, 0, bz);
+        dummyB.rotation.set(0, 0, 0);
+        dummyB.scale.set(1, 1, 1);
+        dummyB.updateMatrix();
+        bollardPostItems.push({ matrix: dummyB.matrix.clone() });
+        bollardCapItems.push({ matrix: dummyB.matrix.clone() });
       }
     }
+    const bollardPostsMesh = buildInstancedMesh(this.propKit.geo.bollardPostGeo, bollardMat, bollardPostItems);
+    const bollardCapsMesh = buildInstancedMesh(this.propKit.geo.bollardCapGeo, bollardGlowMat, bollardCapItems);
+    if (bollardPostsMesh) this.root.add(bollardPostsMesh);
+    if (bollardCapsMesh) this.root.add(bollardCapsMesh);
 
     // 3) PBR City Roads with Sobel normalMap + Shortcut + Crosswalks + Arched Suspension Bridges
     const cityMaps = createCityRoadTextures();
@@ -173,10 +191,10 @@ export class OpenWorldController {
       map: cityMaps.colorMap,
       roughnessMap: cityMaps.roughMap,
       normalMap: cityMaps.normalMap,
-      normalScale: new THREE.Vector2(0.40, 0.40),
-      roughness: 0.92,
-      metalness: 0.05,
-      envMapIntensity: 0.95,
+      normalScale: new THREE.Vector2(0.62, 0.62),
+      roughness: 0.96,
+      metalness: 0.03,
+      envMapIntensity: 0.72,
       color: 0xe6eaf2
     });
 
@@ -201,11 +219,11 @@ export class OpenWorldController {
         map: texClone,
         roughnessMap: roughClone,
         normalMap: normClone,
-        normalScale: new THREE.Vector2(0.40, 0.40),
-        roughness: 0.92,
-        metalness: 0.05,
-        envMapIntensity: 0.95,
-        color: seg.kind === 'highway' ? 0xe0e6f0 : 0xe8edf5
+        normalScale: new THREE.Vector2(0.62, 0.62),
+        roughness: 0.96,
+        metalness: 0.03,
+        envMapIntensity: 0.72,
+        color: seg.kind === 'highway' ? 0xdde3ed : 0xe4e9f2
       });
 
       const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(seg.hw * 2, len), mat);
@@ -259,6 +277,7 @@ export class OpenWorldController {
     const pylonTopY = 19.6;
     const pylonXs = [118, 154];
     const pylonGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+    const bridgeDashMat = new THREE.MeshBasicMaterial({ color: 0xf7ae12 });
 
     const cableYAt = (x) => {
       if (x <= pylonXs[0]) {
@@ -308,7 +327,7 @@ export class OpenWorldController {
 
         // Subtle crisp center stripe on bridge deck
         if (i % 2 === 0) {
-          const dash = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: 0xf7ae12 }));
+          const dash = new THREE.Mesh(unitBox, bridgeDashMat);
           dash.scale.set(segLen * 0.55, 0.05, 0.24);
           dash.position.set(xm, ym + 0.04, bz);
           dash.rotation.z = slope;
@@ -374,26 +393,85 @@ export class OpenWorldController {
       }
     }
 
-    // 4) Central Bay Park Plaza + Stone Fountain with Animated Spray + Multi-tier Trees
-    const parkGrass = new THREE.Mesh(
-      new THREE.PlaneGeometry(PARK_RECT.maxX - PARK_RECT.minX, PARK_RECT.maxZ - PARK_RECT.minZ),
-      new THREE.MeshStandardMaterial({ color: 0x3b7d4e, roughness: 0.88 })
-    );
+    // 4) Central Bay Park Plaza (Simplex-noise PBR lawn, 3D stone curbing, cross walkways & Fountain!)
+    const parkMaps = createNoiseTerrainTextures();
+    parkMaps.colorMap.repeat.set(4, 4);
+    parkMaps.normalMap.repeat.set(4, 4);
+    parkMaps.roughMap.repeat.set(4, 4);
+    this.parkGrassMat = new THREE.MeshStandardMaterial({
+      map: parkMaps.colorMap,
+      normalMap: parkMaps.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: parkMaps.roughMap,
+      color: 0x457d44,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const parkW = PARK_RECT.maxX - PARK_RECT.minX;
+    const parkD = PARK_RECT.maxZ - PARK_RECT.minZ;
+    const parkGrass = new THREE.Mesh(new THREE.PlaneGeometry(parkW, parkD), this.parkGrassMat);
     parkGrass.rotation.x = -Math.PI / 2;
-    parkGrass.position.set(FOUNTAIN.x, 0.015, FOUNTAIN.z);
+    parkGrass.position.set(FOUNTAIN.x, 0.02, FOUNTAIN.z);
     parkGrass.receiveShadow = true;
     this.root.add(parkGrass);
 
+    // 3D beveled stone perimeter curb framing Central Park lawn
+    const parkCurbMat = new THREE.MeshStandardMaterial({
+      color: 0xaab2bd,
+      normalMap: getPBRKit().concreteNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.82
+    });
+    for (const sz of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(parkW + 0.6, 0.24, 0.55), parkCurbMat);
+      curb.position.set(FOUNTAIN.x, 0.10, FOUNTAIN.z + sz * (parkD * 0.5));
+      curb.receiveShadow = true;
+      this.root.add(curb);
+    }
+    for (const sx of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, parkD + 0.6), parkCurbMat);
+      curb.position.set(FOUNTAIN.x + sx * (parkW * 0.5), 0.10, FOUNTAIN.z);
+      curb.receiveShadow = true;
+      this.root.add(curb);
+    }
+
+    const sideMaps = createSidewalkMaps();
+    sideMaps.colorMap.repeat.set(4, 4);
+    sideMaps.normalMap.repeat.set(4, 4);
     const plaza = new THREE.Mesh(
-      new THREE.CircleGeometry(22, 28),
-      new THREE.MeshStandardMaterial({ map: paverTex.clone(), color: 0xd8dee6, roughness: 0.78 })
+      new THREE.CircleGeometry(22, 32),
+      new THREE.MeshStandardMaterial({
+        map: sideMaps.colorMap,
+        normalMap: sideMaps.normalMap,
+        normalScale: new THREE.Vector2(0.48, 0.48),
+        color: 0xd8dee6,
+        roughness: 0.84
+      })
     );
     plaza.rotation.x = -Math.PI / 2;
-    plaza.position.set(FOUNTAIN.x, 0.03, FOUNTAIN.z);
+    plaza.position.set(FOUNTAIN.x, 0.032, FOUNTAIN.z);
     plaza.receiveShadow = true;
     this.root.add(plaza);
 
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd3de, roughness: 0.65 });
+    // Cross granite park walkways connecting all 4 sides cleanly to the central fountain plaza
+    const walkMat = new THREE.MeshStandardMaterial({
+      map: sideMaps.colorMap,
+      normalMap: sideMaps.normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      color: 0xcfd6df,
+      roughness: 0.84
+    });
+    const pathNS = new THREE.Mesh(new THREE.PlaneGeometry(5.2, parkD - 0.6), walkMat);
+    pathNS.rotation.x = -Math.PI / 2;
+    pathNS.position.set(FOUNTAIN.x, 0.028, FOUNTAIN.z);
+    pathNS.receiveShadow = true;
+    const pathEW = new THREE.Mesh(new THREE.PlaneGeometry(parkW - 0.6, 5.2), walkMat);
+    pathEW.rotation.x = -Math.PI / 2;
+    pathEW.position.set(FOUNTAIN.x, 0.028, FOUNTAIN.z);
+    pathEW.receiveShadow = true;
+    this.root.add(pathNS, pathEW);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd3de, normalMap: getPBRKit().concreteNormalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.65 });
     const fRim = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN.radius, FOUNTAIN.radius + 0.4, 0.95, 24), stoneMat);
     fRim.position.set(FOUNTAIN.x, 0.48, FOUNTAIN.z);
     const fWater = new THREE.Mesh(
@@ -411,13 +489,108 @@ export class OpenWorldController {
     this.fountainJet.position.set(FOUNTAIN.x, 5.2, FOUNTAIN.z);
     this.root.add(fRim, fWater, fSpire, this.fountainJet);
 
-    // Lush multi-tier park & coastal waterfront boulevard trees
-    const trunkGeo = new THREE.CylinderGeometry(0.20, 0.34, 4.2, 6);
-    const canopyLowGeo = new THREE.ConeGeometry(2.5, 3.6, 7);
-    const canopyMidGeo = new THREE.ConeGeometry(1.9, 3.2, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4b30, roughness: 0.92 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2b7344, roughness: 0.78 });
-    const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x3b8a50, roughness: 0.76 });
+    // Lush GPU-instanced Park Trees, Palms, Grass Tufts, Shrubs, Rocks, Contact Shadows & 3-Style Stepped Towers
+    const pk = this.propKit;
+    this.instancedProps = new ChunkedInstancedManager(this.root, 120);
+    const ip = this.instancedProps;
+    ip.registerLayer('pineTrunk',  { geoHi: pk.geo.pineTrunkGeo,  mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'pine',    lodDist: 160, maxDist: 330, castShadow: true });
+    ip.registerLayer('pineCanopy', { geoHi: pk.geo.pineCanopyHiGeo, geoLo: pk.geo.pineCanopyLoGeo, mat: pk.mat.pineLeafMat, category: 'tree', shuffleGroup: 'pine', lodDist: 145, maxDist: 330, castShadow: true });
+    ip.registerLayer('parkTrunk',  { geoHi: pk.geo.parkTrunkGeo,  mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'park',    lodDist: 160, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkCanopy', { geoHi: pk.geo.parkCanopyHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'park', lodDist: 140, maxDist: 320, castShadow: true });
+    ip.registerLayer('palmTrunk',  { geoHi: pk.geo.palmTrunkGeo,  geoLo: pk.geo.palmTrunkLowGeo, mat: pk.mat.trunkMat, category: 'tree', shuffleGroup: 'palm', lodDist: 160, maxDist: 340, castShadow: true });
+    ip.registerLayer('palmCrown',  { geoHi: pk.geo.palmCrownHiGeo, geoLo: pk.geo.palmCrownLoGeo, mat: pk.mat.palmLeafMat, category: 'tree', shuffleGroup: 'palm', lodDist: 135, maxDist: 340, castShadow: true });
+    ip.registerLayer('shrub',      { geoHi: pk.geo.shrubHiGeo,    geoLo: pk.geo.shrubLoGeo, mat: pk.mat.shrubMat, category: 'shrub', lodDist: 95, maxDist: 230, castShadow: true });
+    ip.registerLayer('grass',      { geoHi: pk.geo.grassTuftHiGeo, geoLo: pk.geo.grassTuftLoGeo, mat: pk.mat.grassMat, category: 'grass', lodDist: 75, maxDist: 165 });
+    ip.registerLayer('rock',       { geoHi: pk.geo.rockHiGeo,     geoLo: pk.geo.rockLoGeo, mat: pk.mat.rockMat, category: 'rock', lodDist: 115, maxDist: 290, castShadow: true });
+    ip.registerLayer('propShadow', { geoHi: pk.geo.contactShadowGeo, mat: pk.mat.contactShadowMat, category: 'prop', lodDist: 180, maxDist: 240 });
+    ip.registerLayer('bgTower0',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[0], category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap0',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgTower1',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[1], category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap1',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgTower2',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[2], category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap2',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
+
+    const rng = createRng(7077);
+    const dummyP = new THREE.Object3D();
+
+    const addShadowDisc = (x, y, z, radius) => {
+      dummyP.position.set(x, y + 0.035, z);
+      dummyP.rotation.set(0, 0, 0);
+      dummyP.scale.set(radius * 2, 1, radius * 2);
+      dummyP.updateMatrix();
+      ip.addInstance('propShadow', x, z, dummyP.matrix.clone());
+    };
+
+    const distToSeg = (x, z, seg) => {
+      const dx = seg.x2 - seg.x1;
+      const dz = seg.z2 - seg.z1;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - seg.x1) * dx + (z - seg.z1) * dz) / lenSq));
+      return Math.hypot(x - (seg.x1 + t * dx), z - (seg.z1 + t * dz));
+    };
+
+    const isClearForProp = (x, z, pad = 3.2) => {
+      if (x > BAY_WATER.minX - (2 + pad) && x < BAY_WATER.maxX + (2 + pad)) return false;
+      for (const seg of ROAD_SEGMENTS) {
+        if (distToSeg(x, z, seg) < seg.hw + pad) return false;
+      }
+      if (Math.hypot(x - FOUNTAIN.x, z - FOUNTAIN.z) < 22.8) return false;
+      if (x > 8.5 && x < 26.5 && Math.abs(z) < 62) return false;
+      if (x > -24 && x < -9 && z > -64 && z < -14) return false;
+      if (Math.hypot(x + 126, z + 122) < 22) return false;
+      if (Math.hypot(x + 126, z - 122) < 22) return false;
+      if (x > 192 && x < 216 && Math.abs(z) < 18) return false;
+      if (x > -58 && x < -26 && z > 88 && z < 112) return false;
+      if (x < -174 && Math.abs(z) > 96 && Math.abs(z) < 148) return false;
+      for (const b of BUILDINGS) {
+        if (Math.abs(x - b.x) < b.w * 0.5 + pad + 1.5 && Math.abs(z - b.z) < b.d * 0.5 + pad + 1.5) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const addPine = (x, z, y, sc) => {
+      dummyP.position.set(x, y, z);
+      dummyP.rotation.set((rng() - 0.5) * 0.04, rng() * Math.PI * 2, (rng() - 0.5) * 0.04);
+      dummyP.scale.set(sc, sc * (0.90 + rng() * 0.34), sc);
+      dummyP.updateMatrix();
+      const m = dummyP.matrix.clone();
+      ip.addInstance('pineTrunk', x, z, m, makeTint(rng, 0.86, 1.12, 0.05));
+      ip.addInstance('pineCanopy', x, z, m, makeTint(rng, 0.80, 1.16, 0.08));
+      addShadowDisc(x, y, z, 3.2 * sc);
+    };
+
+    const addParkTree = (x, z, y, sc) => {
+      dummyP.position.set(x, y, z);
+      dummyP.rotation.set((rng() - 0.5) * 0.04, rng() * Math.PI * 2, (rng() - 0.5) * 0.04);
+      dummyP.scale.set(sc, sc * (0.88 + rng() * 0.30), sc);
+      dummyP.updateMatrix();
+      const m = dummyP.matrix.clone();
+      ip.addInstance('parkTrunk', x, z, m, makeTint(rng, 0.85, 1.12, 0.05));
+      ip.addInstance('parkCanopy', x, z, m, makeTint(rng, 0.82, 1.16, 0.09));
+      addShadowDisc(x, y, z, 3.5 * sc);
+    };
+
+    const addPalm = (x, z, y, h) => {
+      const lean = (rng() - 0.5) * 0.16;
+      const yaw = rng() * Math.PI * 2;
+      dummyP.position.set(x, y, z);
+      dummyP.rotation.set(0, 0, lean);
+      dummyP.scale.set(1, h, 1);
+      dummyP.updateMatrix();
+      ip.addInstance('palmTrunk', x, z, dummyP.matrix.clone(), makeTint(rng, 0.86, 1.12, 0.05));
+
+      const cs = 0.84 + rng() * 0.30;
+      dummyP.position.set(x - Math.sin(lean) * h, y + h * Math.cos(lean) - 0.16, z);
+      dummyP.rotation.set(0, yaw, lean * 0.65);
+      dummyP.scale.set(cs, cs, cs);
+      dummyP.updateMatrix();
+      ip.addInstance('palmCrown', x, z, dummyP.matrix.clone(), makeTint(rng, 0.80, 1.16, 0.09));
+      addShadowDisc(x, y, z, 2.8 * cs);
+    };
+
+    // Original hero park & coastal trees, upgraded to multi-tier/7-lobe GPU instanced trees + soft AO shadows
     const treePositions = [
       [-64, 22], [-20, 22], [-64, 62], [-20, 62], [-64, 42], [-20, 42],
       [-42, -26], [-26, -42], [-58, -58], [-42, -68], [-68, -42],
@@ -427,18 +600,95 @@ export class OpenWorldController {
     ];
     for (let ti = 0; ti < treePositions.length; ti++) {
       const [tx, tz] = treePositions[ti];
-      const sc = 0.88 + (ti % 3) * 0.14;
-      const tr = new THREE.Mesh(trunkGeo, trunkMat);
-      tr.scale.set(sc, sc, sc);
-      tr.position.set(tx, 2.1 * sc, tz);
-      const cn1 = new THREE.Mesh(canopyLowGeo, ti % 2 === 0 ? leafMat : leafAltMat);
-      cn1.scale.set(sc, sc, sc);
-      cn1.position.set(tx, 4.2 * sc, tz);
-      const cn2 = new THREE.Mesh(canopyMidGeo, leafAltMat);
-      cn2.scale.set(sc, sc, sc);
-      cn2.position.set(tx, 6.2 * sc, tz);
-      this.root.add(tr, cn1, cn2);
+      const sc = 0.90 + (ti % 3) * 0.14;
+      if (tx > 95 && tx < 180) addPalm(tx, tz, -0.01, 6.2 + (ti % 3) * 0.9);
+      else if (ti % 2 === 0) addParkTree(tx, tz, -0.01, sc);
+      else addPine(tx, tz, -0.01, sc);
     }
+
+    // Lush procedural grass tufts & botanical shrubs across Central Park lawn (around fountain & walkways)
+    for (let i = 0; i < 165; i++) {
+      const gx = PARK_RECT.minX + 3 + rng() * (PARK_RECT.maxX - PARK_RECT.minX - 6);
+      const gz = PARK_RECT.minZ + 3 + rng() * (PARK_RECT.maxZ - PARK_RECT.minZ - 6);
+      if (Math.hypot(gx - FOUNTAIN.x, gz - FOUNTAIN.z) < 23.2) continue;
+      if (Math.abs(gx - FOUNTAIN.x) < 3.6 || Math.abs(gz - FOUNTAIN.z) < 3.6) continue; // keep walkways clear
+      const sc = 0.62 + rng() * 0.62;
+      dummyP.position.set(gx, -0.02, gz);
+      dummyP.rotation.set(0, rng() * Math.PI * 2, 0);
+      if (i % 5 === 0) {
+        dummyP.scale.set(sc * 1.15, sc * (0.76 + rng() * 0.42), sc * 1.15);
+        dummyP.updateMatrix();
+        ip.addInstance('shrub', gx, gz, dummyP.matrix.clone(), makeTint(rng, 0.80, 1.14, 0.08));
+        addShadowDisc(gx, 0.01, gz, 1.45 * sc);
+      } else {
+        dummyP.scale.set(sc * 1.05, sc * (0.42 + rng() * 0.34), sc * 1.05);
+        dummyP.updateMatrix();
+        ip.addInstance('grass', gx, gz, dummyP.matrix.clone(), makeTint(rng, 0.72, 1.04, 0.08));
+      }
+    }
+
+    // Procedural roadside & greenbelt scatter across the entire Apex Bay map (strictly road-safe!)
+    for (let i = 0; i < 380; i++) {
+      const wx = -196 + rng() * 412;
+      const wz = -182 + rng() * 364;
+      if (!isClearForProp(wx, wz, 3.6)) continue;
+      const wy = sampleProceduralHeight(wx, wz);
+      if (wy < -0.5 || wy > 16) continue;
+
+      const pick = rng();
+      if (pick < 0.44) {
+        const sc = 0.70 + rng() * 0.88;
+        dummyP.position.set(wx, wy, wz);
+        dummyP.rotation.set(0, rng() * Math.PI * 2, 0);
+        dummyP.scale.set(sc, sc * (0.78 + rng() * 0.65), sc);
+        dummyP.updateMatrix();
+        ip.addInstance('grass', wx, wz, dummyP.matrix.clone(), makeTint(rng, 0.78, 1.18, 0.10));
+      } else if (pick < 0.66) {
+        const sc = 0.68 + rng() * 0.82;
+        dummyP.position.set(wx, wy, wz);
+        dummyP.rotation.set(0, rng() * Math.PI * 2, 0);
+        dummyP.scale.set(sc * (0.9 + rng() * 0.4), sc * (0.78 + rng() * 0.4), sc * (0.9 + rng() * 0.4));
+        dummyP.updateMatrix();
+        ip.addInstance('shrub', wx, wz, dummyP.matrix.clone(), makeTint(rng, 0.78, 1.16, 0.08));
+        addShadowDisc(wx, wy, wz, 1.45 * sc);
+      } else if (pick < 0.78) {
+        const sc = 0.58 + rng() * 1.18;
+        dummyP.position.set(wx, wy - 0.05, wz);
+        dummyP.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI * 2, (rng() - 0.5) * 0.22);
+        dummyP.scale.set(sc * (0.9 + rng() * 0.5), sc * (0.62 + rng() * 0.45), sc * (0.9 + rng() * 0.45));
+        dummyP.updateMatrix();
+        ip.addInstance('rock', wx, wz, dummyP.matrix.clone(), makeTint(rng, 0.76, 1.14, 0.07));
+        addShadowDisc(wx, wy, wz, 1.8 * sc);
+      } else if (isClearForProp(wx, wz, 5.2)) {
+        if (wx > 90) addPalm(wx, wz, wy, 5.8 + rng() * 3.0);
+        else if (pick < 0.89) addPine(wx, wz, wy, 0.82 + rng() * 0.48);
+        else addParkTree(wx, wz, wy, 0.84 + rng() * 0.42);
+      }
+    }
+
+    // 3-style stepped architectural skyline ring beyond playable bounds (varied glass/limestone/steel!)
+    for (let i = 0; i < 48; i++) {
+      const ang = (i / 48) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+      const rx = 228 + rng() * 64;
+      const rz = 212 + rng() * 58;
+      const bx = 10 + Math.cos(ang) * rx;
+      const bz = Math.sin(ang) * rz;
+      const by = Math.max(-1.5, Math.min(8, sampleProceduralHeight(bx, bz) - 1.5));
+      const bw = 13 + rng() * 17;
+      const bd = 13 + rng() * 15;
+      const bh = 20 + rng() * 48;
+      dummyP.position.set(bx, by, bz);
+      dummyP.rotation.set(0, rng() * 0.4, 0);
+      dummyP.scale.set(bw, bh, bd);
+      dummyP.updateMatrix();
+      const bm = dummyP.matrix.clone();
+      const s = i % 3;
+      ip.addInstance(`bgTower${s}`, bx, bz, bm, makeTint(rng, 0.80, 1.10, 0.05));
+      ip.addInstance(`bgCap${s}`, bx, bz, bm);
+    }
+
+    ip.build(2026);
+    ip.update(this.px, this.pz, this.engine.save?.settings?.quality || 'medium');
 
     // 5) 6-Style Varied Modern Architecture Downtown & Waterfront Towers (reusing shared archKit!)
     for (let bi = 0; bi < BUILDINGS.length; bi++) {
@@ -549,20 +799,67 @@ export class OpenWorldController {
     garage.rotation.y = Math.PI;
     this.root.add(garage);
 
-    // Shopping Street concrete sidewalks flanking Main Avenue (so shops, bus stop & shoppers sit on real pavement!)
-    const swTex = createSidewalkTexture();
-    swTex.repeat.set(2, 18);
-    const swMat = new THREE.MeshStandardMaterial({ map: swTex, color: 0xdce2ea, roughness: 0.84 });
+    // Shopping Street PBR granite paver sidewalks with 3D stone curbstones, gutter AO & road manholes
+    const swMaps = createSidewalkMaps();
+    swMaps.colorMap.repeat.set(3, 18);
+    swMaps.normalMap.repeat.set(3, 18);
+    const swMat = new THREE.MeshStandardMaterial({
+      map: swMaps.colorMap,
+      normalMap: swMaps.normalMap,
+      normalScale: new THREE.Vector2(0.58, 0.58),
+      color: 0xd4dae2,
+      roughness: 0.86
+    });
+    const swCurbMat = new THREE.MeshStandardMaterial({
+      color: 0xaab2be,
+      normalMap: getPBRKit().concreteNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.82
+    });
+    const swAoMat = new THREE.MeshBasicMaterial({
+      color: 0x0a0e14,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false
+    });
     for (const [swX, swZ, swLen] of [
       [12.2, 42, 62],  // East Shopping Street South (STYLE/MARKET + Bus Stop)
       [12.2, -42, 62], // East Shopping Street North (CAFE/TECH)
       [-12.2, -42, 62] // West Downtown Sidewalk North
     ]) {
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.12, swLen), swMat);
-      sw.position.set(swX, -0.04, swZ);
+      const sw = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.16, swLen), swMat);
+      sw.position.set(swX, 0.01, swZ);
       sw.receiveShadow = true;
       this.root.add(sw);
+
+      // 3D beveled stone curb facing Main Avenue + dark gutter AO shadow strip
+      const curbSide = swX > 0 ? -1 : 1;
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.20, swLen), swCurbMat);
+      curb.position.set(swX + curbSide * 4.28, 0.04, swZ);
+      curb.receiveShadow = true;
+      this.root.add(curb);
+
+      const gutterAo = new THREE.Mesh(new THREE.PlaneGeometry(0.95, swLen), swAoMat);
+      gutterAo.rotation.x = -Math.PI / 2;
+      gutterAo.position.set(swX + curbSide * 4.86, 0.036, swZ);
+      this.root.add(gutterAo);
     }
+
+    // Subtle cast-iron street manhole covers down Main Avenue (adds real urban grounding!)
+    const manholeGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.025, 14);
+    const manholeMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, metalness: 0.72, roughness: 0.56 });
+    const mhItems = [];
+    const mhDummy = new THREE.Object3D();
+    for (let mz = -126; mz <= 126; mz += 28) {
+      if (Math.abs(mz) < 12) continue;
+      mhDummy.position.set(mz % 56 === 0 ? -2.4 : 2.8, 0.026, mz);
+      mhDummy.rotation.set(0, mz * 0.3, 0);
+      mhDummy.scale.set(1, 1, 1);
+      mhDummy.updateMatrix();
+      mhItems.push({ matrix: mhDummy.matrix.clone() });
+    }
+    const manholesMesh = buildInstancedMesh(manholeGeo, manholeMat, mhItems);
+    if (manholesMesh) this.root.add(manholesMesh);
 
     // Shopping Street Storefronts right along Main Avenue (visible immediately from player spawn!)
     const shopDefs = [
@@ -669,10 +966,16 @@ export class OpenWorldController {
 
     // 11) Realistic Articulated Human NPCs (Sidewalk Walkers, Crosswalk Crossers, Bus Stop Waiters, Park & Café Hangouts!)
     const propCycle = ['none', 'bag', 'none', 'coffee', 'backpack', 'none'];
+    const _sidewalkY = (x, z) => {
+      if (x >= 7.8 && x <= 16.6 && ((z >= 11 && z <= 73) || (z >= -73 && z <= -11))) return 0.09;
+      if (x >= -16.6 && x <= -7.8 && z >= -73 && z <= -11) return 0.09;
+      return 0;
+    };
+    this._sidewalkY = _sidewalkY;
     const addNpc = (cfg, seed) => {
       const prop = cfg.prop || propCycle[seed % propCycle.length];
       const npc = buildHumanNPC(seed, prop);
-      npc.root.position.set(cfg.x, 0, cfg.z);
+      npc.root.position.set(cfg.x, _sidewalkY(cfg.x, cfg.z), cfg.z);
       if (cfg.yaw !== undefined) npc.root.rotation.y = cfg.yaw;
       this.root.add(npc.root);
       this.pedestrians.push({
@@ -813,11 +1116,17 @@ export class OpenWorldController {
     } else {
       this.terrainMat.color.setHex(cfg.grassTint);
     }
+    if (this.parkGrassMat) {
+      this.parkGrassMat.color.setHex(isDesert ? 0xb48450 : (isSnow ? 0xc8d8e6 : (isSunset ? 0x3b6e3a : 0x3e7d3c)));
+    }
     for (const m of this.lampGlowMats) {
       m.opacity = cfg.lampGlow ? 0.62 : 0.0;
     }
     if (this.archKit) {
       this.archKit.setEnvironment(cfg);
+    }
+    if (this.propKit) {
+      this.propKit.setEnvironment(cfg.id);
     }
     if (this.hillMat) {
       this.hillMat.color.setHex(isDesert ? 0xb8663a : (isSnow ? 0xd8e6f4 : (isSunset ? 0x4b4254 : 0x627c8c)));
@@ -1300,7 +1609,8 @@ export class OpenWorldController {
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
       ped.yaw += dyaw * Math.min(1, 7.5 * dt);
 
-      ped.npc.root.position.set(ped.x, 0, ped.z);
+      const py = this._sidewalkY ? this._sidewalkY(ped.x, ped.z) : 0;
+      ped.npc.root.position.set(ped.x, py, ped.z);
       ped.npc.root.rotation.y = ped.yaw;
 
       // Distance-based animation LOD
@@ -1432,11 +1742,13 @@ export class OpenWorldController {
     this.updateActivities(dt);
     this.updateCamera(dt);
 
-    // Distance-based procedural terrain chunk LOD switching (throttled ~5Hz for zero CPU overhead)
+    // Distance-based procedural terrain & instanced prop chunk LOD switching (throttled ~5Hz for zero CPU overhead)
     this.lodTimer = (this.lodTimer || 0) - dt;
-    if (this.lodTimer <= 0 && this.procTerrain) {
+    if (this.lodTimer <= 0) {
       this.lodTimer = 0.2;
-      this.procTerrain.updateLOD(this.px, this.pz, this.engine.save?.settings?.quality || 'medium');
+      const q = this.engine.save?.settings?.quality || 'medium';
+      if (this.procTerrain) this.procTerrain.updateLOD(this.px, this.pz, q);
+      if (this.instancedProps) this.instancedProps.update(this.px, this.pz, q);
     }
 
     // Keep sky dome & directional shadow rig centered around player
@@ -1444,8 +1756,14 @@ export class OpenWorldController {
     if (this.engine.world.skyMat?.uniforms?.uTime) {
       this.engine.world.skyMat.uniforms.uTime.value = this.time;
     }
-    this.engine.lights.dir.position.set(this.px + 28, this.py + 34, this.pz - 22);
-    this.engine.lights.dir.target.position.set(this.px, this.py, this.pz);
+    const fwdX = -Math.sin(this.heading);
+    const fwdZ = -Math.cos(this.heading);
+    const envCfg = ENVIRONMENTS[this.engine.world.envId] || ENVIRONMENTS.sunset;
+    const dp = envCfg.dirPos || [36, 42, -22];
+    const tX = this.px + fwdX * 14;
+    const tZ = this.pz + fwdZ * 14;
+    this.engine.lights.dir.position.set(tX + dp[0], this.py + dp[1], tZ + dp[2]);
+    this.engine.lights.dir.target.position.set(tX, this.py, tZ);
     this.engine.lights.dir.target.updateMatrixWorld();
 
     // Animate GLSL coastal water waves, Fresnel sky shimmer & fountain jet spray

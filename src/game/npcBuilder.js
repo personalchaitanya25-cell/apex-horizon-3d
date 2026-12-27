@@ -57,44 +57,50 @@ function makeFaceTexture(skinHex) {
 function ensureCache() {
   if (sharedNpcCache) return sharedNpcCache;
 
-  const headGeo = new THREE.BoxGeometry(0.28, 0.30, 0.28);
-  const hairCapGeo = new THREE.BoxGeometry(0.31, 0.14, 0.31);
-  const hairBackGeo = new THREE.BoxGeometry(0.29, 0.24, 0.12);
-  const ponytailGeo = new THREE.BoxGeometry(0.11, 0.22, 0.12);
-  const capBrimGeo = new THREE.BoxGeometry(0.26, 0.04, 0.18);
-  const torsoGeo = new THREE.BoxGeometry(0.40, 0.56, 0.22);
-  const pelvisGeo = new THREE.BoxGeometry(0.38, 0.14, 0.21);
-  const armGeo = new THREE.BoxGeometry(0.13, 0.44, 0.13);
-  armGeo.translate(0, -0.20, 0);
-  const handGeo = new THREE.BoxGeometry(0.11, 0.10, 0.11);
+  const headGeo = new THREE.SphereGeometry(0.145, 12, 10);
+  headGeo.scale(0.95, 1.08, 0.98);
+  const neckGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.10, 8);
+  const hairCapGeo = new THREE.SphereGeometry(0.154, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  hairCapGeo.scale(0.98, 1.06, 1.02);
+  const hairBackGeo = new THREE.CylinderGeometry(0.135, 0.145, 0.20, 8);
+  const ponytailGeo = new THREE.CylinderGeometry(0.048, 0.032, 0.24, 6);
+  const capBrimGeo = new THREE.BoxGeometry(0.22, 0.03, 0.17);
+  const torsoGeo = new THREE.CylinderGeometry(0.185, 0.155, 0.54, 10);
+  torsoGeo.scale(1.12, 1.0, 0.68);
+  const shoulderGeo = new THREE.SphereGeometry(0.088, 8, 6);
+  const pelvisGeo = new THREE.CylinderGeometry(0.155, 0.165, 0.16, 10);
+  pelvisGeo.scale(1.10, 1.0, 0.72);
+  const armGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.44, 8);
+  armGeo.translate(0, -0.22, 0);
+  const handGeo = new THREE.SphereGeometry(0.048, 8, 6);
   handGeo.translate(0, -0.45, 0);
-  const legGeo = new THREE.BoxGeometry(0.155, 0.58, 0.16);
+  const legGeo = new THREE.CylinderGeometry(0.072, 0.055, 0.58, 8);
   legGeo.translate(0, -0.29, 0);
-  const shoeGeo = new THREE.BoxGeometry(0.16, 0.10, 0.25);
-  shoeGeo.translate(0, -0.60, 0.045);
-  const bagGeo = new THREE.BoxGeometry(0.18, 0.24, 0.10);
+  const shoeGeo = new THREE.BoxGeometry(0.13, 0.085, 0.23);
+  shoeGeo.translate(0, -0.59, 0.045);
+  const bagGeo = new THREE.BoxGeometry(0.16, 0.24, 0.09);
   bagGeo.translate(0, -0.56, 0);
-  const packGeo = new THREE.BoxGeometry(0.30, 0.36, 0.14);
-  const cupGeo = new THREE.CylinderGeometry(0.04, 0.03, 0.11, 6);
+  const packGeo = new THREE.BoxGeometry(0.26, 0.34, 0.13);
+  const cupGeo = new THREE.CylinderGeometry(0.04, 0.03, 0.11, 8);
   cupGeo.translate(0, -0.47, 0.08);
-  const shadowGeo = new THREE.CircleGeometry(0.38, 12);
+  const shadowGeo = new THREE.CircleGeometry(0.46, 16);
   shadowGeo.rotateX(-Math.PI / 2);
 
-  const skinMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 }));
-  const faceMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(hex), roughness: 0.72 }));
-  const hairMats = HAIR_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85 }));
-  const shirtMats = SHIRT_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78 }));
-  const pantsMats = PANTS_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.88 }));
-  const shoeMat = new THREE.MeshStandardMaterial({ color: SHOE_COLOR, roughness: 0.75 });
+  const skinMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68 }));
+  const faceMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(hex), roughness: 0.68 }));
+  const hairMats = HAIR_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.80 }));
+  const shirtMats = SHIRT_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.76 }));
+  const pantsMats = PANTS_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.86 }));
+  const shoeMat = new THREE.MeshStandardMaterial({ color: SHOE_COLOR, roughness: 0.72 });
   const bagMat = new THREE.MeshStandardMaterial({ color: 0xe6a117, roughness: 0.65 });
   const packMat = new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.82 });
   const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.4 });
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b0e14, transparent: true, opacity: 0.36, depthWrite: false });
+  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b0e14, transparent: true, opacity: 0.42, depthWrite: false });
 
   sharedNpcCache = {
     geo: {
-      headGeo, hairCapGeo, hairBackGeo, ponytailGeo, capBrimGeo,
-      torsoGeo, pelvisGeo, armGeo, handGeo, legGeo, shoeGeo,
+      headGeo, neckGeo, hairCapGeo, hairBackGeo, ponytailGeo, capBrimGeo,
+      torsoGeo, shoulderGeo, pelvisGeo, armGeo, handGeo, legGeo, shoeGeo,
       bagGeo, packGeo, cupGeo, shadowGeo
     },
     mat: { skinMats, faceMats, hairMats, shirtMats, pantsMats, shoeMat, bagMat, packMat, cupMat, shadowMat }
@@ -103,14 +109,14 @@ function ensureCache() {
 }
 
 /**
- * Builds an articulated, visually varied low-poly realistic human NPC.
+ * Builds an articulated, stylized-realistic rounded human NPC (zero blocky cubes!).
  * Supports smooth limb walk cycles, head look-around, idle sway, and held props.
  * Forward = +Z (rotates cleanly with Math.atan2(dx, dz)).
  */
 export function buildHumanNPC(seed = 0, propKind = 'none') {
   const c = ensureCache();
   const root = new THREE.Group();
-  const scale = 0.94 + ((seed * 17) % 15) * 0.01; // varied natural heights ~1.65–1.85m
+  const scale = 0.94 + ((seed * 17) % 15) * 0.01;
   root.scale.set(scale, scale, scale);
 
   const skinIdx = seed % SKIN_TONES.length;
@@ -125,7 +131,7 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   const shirtMat = c.mat.shirtMats[shirtIdx];
   const pantsMat = c.mat.pantsMats[pantsIdx];
 
-  // Ground contact shadow disc (zero dynamic shadow cost on potato phones!)
+  // Ground contact shadow disc
   const sh = new THREE.Mesh(c.geo.shadowGeo, c.mat.shadowMat);
   sh.position.y = 0.025;
   root.add(sh);
@@ -134,52 +140,62 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   body.position.y = 0.72;
   root.add(body);
 
-  // Pelvis + Torso
+  // Pelvis + Rounded Torso + Shoulders + Neck
   const pelvis = new THREE.Mesh(c.geo.pelvisGeo, pantsMat);
   pelvis.position.y = 0.06;
   const torso = new THREE.Mesh(c.geo.torsoGeo, shirtMat);
-  torso.position.y = 0.40;
-  body.add(pelvis, torso);
+  torso.position.y = 0.39;
+  torso.castShadow = true;
+  const shL = new THREE.Mesh(c.geo.shoulderGeo, shirtMat);
+  shL.position.set(-0.20, 0.59, 0);
+  const shR = new THREE.Mesh(c.geo.shoulderGeo, shirtMat);
+  shR.position.set(0.20, 0.59, 0);
+  const neck = new THREE.Mesh(c.geo.neckGeo, skinMat);
+  neck.position.set(0, 0.68, 0);
+  body.add(pelvis, torso, shL, shR, neck);
 
   if (propKind === 'backpack') {
     const pack = new THREE.Mesh(c.geo.packGeo, c.mat.packMat);
-    pack.position.set(0, 0.42, -0.17);
+    pack.position.set(0, 0.42, -0.15);
     body.add(pack);
   }
 
-  // Articulated Head Pivot with painted expressive face on +Z
+  // Smooth Rounded Head Pivot with painted expressive face decal on +Z
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.72, 0);
-  const headMats = [skinMat, skinMat, hairMat, skinMat, faceMat, skinMat];
-  const head = new THREE.Mesh(c.geo.headGeo, headMats);
+  headPivot.position.set(0, 0.73, 0);
+  const head = new THREE.Mesh(c.geo.headGeo, skinMat);
   head.position.y = 0.14;
-  headPivot.add(head);
+  head.castShadow = true;
+  // Curved face features mapped on front face patch
+  const facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.18), faceMat);
+  facePlane.position.set(0, 0.14, 0.138);
+  headPivot.add(head, facePlane);
 
   const hairTop = new THREE.Mesh(c.geo.hairCapGeo, hairStyle === 3 ? shirtMat : hairMat);
-  hairTop.position.set(0, 0.27, -0.01);
+  hairTop.position.set(0, 0.175, -0.01);
   headPivot.add(hairTop);
   if (hairStyle === 1) {
     const back = new THREE.Mesh(c.geo.hairBackGeo, hairMat);
-    back.position.set(0, 0.13, -0.12);
+    back.position.set(0, 0.11, -0.06);
     headPivot.add(back);
   } else if (hairStyle === 2) {
     const tail = new THREE.Mesh(c.geo.ponytailGeo, hairMat);
-    tail.position.set(0, 0.16, -0.18);
-    tail.rotation.x = 0.3;
+    tail.position.set(0, 0.11, -0.15);
+    tail.rotation.x = 0.35;
     headPivot.add(tail);
   } else if (hairStyle === 3) {
     const brim = new THREE.Mesh(c.geo.capBrimGeo, shirtMat);
-    brim.position.set(0, 0.23, 0.18);
+    brim.position.set(0, 0.20, 0.14);
     headPivot.add(brim);
   }
   body.add(headPivot);
 
-  // Articulated Arms pivoting from shoulders
+  // Tapered Rounded Arms
   const armL = new THREE.Group();
-  armL.position.set(-0.265, 0.62, 0);
+  armL.position.set(-0.23, 0.59, 0);
   armL.add(new THREE.Mesh(c.geo.armGeo, shirtMat), new THREE.Mesh(c.geo.handGeo, skinMat));
   const armR = new THREE.Group();
-  armR.position.set(0.265, 0.62, 0);
+  armR.position.set(0.23, 0.59, 0);
   armR.add(new THREE.Mesh(c.geo.armGeo, shirtMat), new THREE.Mesh(c.geo.handGeo, skinMat));
   if (propKind === 'bag') {
     const bag = new THREE.Mesh(c.geo.bagGeo, c.mat.bagMat);
@@ -190,12 +206,12 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   }
   body.add(armL, armR);
 
-  // Articulated Legs pivoting from hips
+  // Tapered Rounded Legs
   const legL = new THREE.Group();
-  legL.position.set(-0.105, 0.04, 0);
+  legL.position.set(-0.095, 0.04, 0);
   legL.add(new THREE.Mesh(c.geo.legGeo, pantsMat), new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat));
   const legR = new THREE.Group();
-  legR.position.set(0.105, 0.04, 0);
+  legR.position.set(0.095, 0.04, 0);
   legR.add(new THREE.Mesh(c.geo.legGeo, pantsMat), new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat));
   body.add(legL, legR);
 

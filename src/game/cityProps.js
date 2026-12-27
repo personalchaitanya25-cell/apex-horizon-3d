@@ -183,65 +183,160 @@ export function buildServiceGarage() {
 export function buildBusStop() {
   const g = new THREE.Group();
   const pbr = getPBRKit();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e394a, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25), metalness: 0.88, roughness: 0.26, envMapIntensity: 1.65 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x8cc8e8, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 2.0 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x263142, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.88, roughness: 0.26, envMapIntensity: 1.65 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x88c4e4, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 2.0 });
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.80 });
   const signMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#0e2a4d', '#ffc233', 'BUS STOP', '', 160, 48) });
+  const adMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#132136', '#00e5ff', 'APEX BAY', 'ROUTE 14', 128, 192) });
+  const aoMat = new THREE.MeshBasicMaterial({ color: 0x0a0e16, transparent: true, opacity: 0.34, depthWrite: false });
 
-  for (const sx of [-1.9, 1.9]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.65, 0.12), frameMat);
-    post.position.set(sx, 1.32, -0.6);
-    const postF = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.65, 0.10), frameMat);
-    postF.position.set(sx, 1.32, 0.6);
-    g.add(post, postF);
+  // Ground contact AO pad under shelter
+  const ao = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 2.5), aoMat);
+  ao.rotation.x = -Math.PI / 2;
+  ao.position.y = 0.092;
+  g.add(ao);
+
+  for (const sx of [-1.95, 1.95]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.72, 0.13), frameMat);
+    post.position.set(sx, 1.36, -0.62);
+    post.castShadow = true;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.10, 0.26), frameMat);
+    base.position.set(sx, 0.12, -0.62);
+    g.add(post, base);
   }
-  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.1, 0.08), glassMat);
-  backGlass.position.set(0, 1.35, -0.62);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 1.85), frameMat);
-  roof.position.set(0, 2.7, 0);
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.56), benchMat);
-  bench.position.set(0, 0.55, -0.2);
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.44, 0.10), signMat);
-  sign.position.set(0, 2.95, 0.68);
-  g.add(backGlass, roof, bench, sign);
+  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.15, 0.08), glassMat);
+  backGlass.position.set(0, 1.38, -0.62);
+  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 1.45), glassMat);
+  sideGlass.position.set(-1.95, 1.38, 0.08);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.14, 2.05), frameMat);
+  roof.position.set(0, 2.74, 0.12);
+  roof.rotation.x = -0.06;
+  roof.castShadow = true;
+  const lightBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.95, 1.25), adMat);
+  lightBox.position.set(1.96, 1.28, 0.06);
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 0.56), benchMat);
+  bench.position.set(-0.2, 0.55, -0.18);
+  bench.castShadow = true;
+  for (const bx of [-1.1, 0.7]) {
+    const bLeg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.48, 0.48), frameMat);
+    bLeg.position.set(bx, 0.28, -0.18);
+    g.add(bLeg);
+  }
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 0.10), signMat);
+  sign.position.set(0, 2.98, 0.88);
+  g.add(backGlass, sideGlass, roof, lightBox, bench, sign);
   return g;
 }
 
 /**
- * Builds a charming street-level Shop / Cafe storefront kiosk with striped awning,
- * glowing window facade, and outdoor umbrella table!
+ * Builds an upgraded architectural urban Shop / Cafe storefront with textured stone plinth,
+ * dark anodized mullions, warm recessed interior depth, striped awning valance, rooftop AC,
+ * sidewalk planter boxes with greenery, and contact AO grounding!
  */
 export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   const g = new THREE.Group();
   const pbr = getPBRKit();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe6e2dc, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: pbr.concreteRoughMap, roughness: 0.84 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x262d38, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25), metalness: 0.72, roughness: 0.38, envMapIntensity: 1.4 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0x2a455e, emissive: 0xffd28a, emissiveIntensity: 0.48, metalness: 0.72, roughness: 0.12, envMapIntensity: 1.9 });
-  const awningMat = new THREE.MeshStandardMaterial({ color: accentHex, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.30, 0.30), roughness: 0.62 });
-  const signTex = makeSignTexture('#181d26', '#' + accentHex.toString(16).padStart(6, '0'), label, '', 192, 48);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d1c7, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: pbr.concreteRoughMap, roughness: 0.88 });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x454d59, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.60, 0.60), roughness: 0.82 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.78, roughness: 0.34, envMapIntensity: 1.4 });
+  const interiorMat = new THREE.MeshBasicMaterial({ color: 0x4d3c28 });
+  const shelfMat = new THREE.MeshBasicMaterial({ color: 0x8f6b48 });
+  const winGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x5c8aad, transparent: true, opacity: 0.36, metalness: 0.5, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 2.0 });
+  const warmBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.2, 5.2), wallMat);
-  body.position.y = 2.1;
+  // Striped fabric café awning texture (breaks up flat solid color slabs!)
+  const ac = document.createElement('canvas');
+  ac.width = 128; ac.height = 64;
+  const actx = ac.getContext('2d');
+  const hexCss = '#' + accentHex.toString(16).padStart(6, '0');
+  for (let x = 0; x < 128; x += 32) {
+    actx.fillStyle = (x / 32) % 2 === 0 ? hexCss : '#f0ece4';
+    actx.fillRect(x, 0, 32, 64);
+  }
+  const awningTex = new THREE.CanvasTexture(ac);
+  awningTex.colorSpace = THREE.SRGBColorSpace;
+  awningTex.wrapS = THREE.RepeatWrapping;
+  awningTex.repeat.set(3, 1);
+  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.74 });
+  const signTex = makeSignTexture('#141a24', hexCss, label, '', 192, 48);
+  const aoMat = new THREE.MeshBasicMaterial({ color: 0x0a0d14, transparent: true, opacity: 0.38, depthWrite: false });
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2f6e3c, roughness: 0.84 });
+
+  // Contact AO shadow strip along storefront base on sidewalk
+  const baseAo = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 6.4), aoMat);
+  baseAo.rotation.x = -Math.PI / 2;
+  baseAo.position.set(0, 0.095, 0.6);
+  g.add(baseAo);
+
+  // Main textured stucco body + dark stone plinth base + recessed cornice band
+  const body = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.5, 5.2), wallMat);
+  body.position.y = 2.25;
   body.castShadow = true;
-  const win = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.2), winMat);
-  win.position.set(0, 1.55, 2.63);
-  // Crisp glass mullion dividers + entrance door frame for realistic shopfront look
+  body.receiveShadow = true;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.72, 0.56, 5.32), plinthMat);
+  plinth.position.y = 0.28;
+  plinth.receiveShadow = true;
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(9.95, 0.42, 5.55), trimMat);
+  parapet.position.y = 4.60;
+  parapet.castShadow = true;
+
+  // Rooftop mechanical HVAC unit
+  const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 1.5), plinthMat);
+  hvac.position.set(2.2, 5.12, -0.6);
+  hvac.castShadow = true;
+  g.add(body, plinth, parapet, hvac);
+
+  // Warm recessed interior backing + glowing pendant lights behind reflective shop glass
+  const interior = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.25), interiorMat);
+  interior.position.set(0, 1.62, 2.61);
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.28, 0.08), shelfMat);
+  shelf.position.set(0, 1.38, 2.62);
+  g.add(interior, shelf);
+  for (const px of [-2.2, 0, 2.2]) {
+    const pendant = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), warmBulbMat);
+    pendant.position.set(px, 2.38, 2.63);
+    g.add(pendant);
+  }
+  const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.25), winGlassMat);
+  winGlass.position.set(0, 1.62, 2.65);
+  g.add(winGlass);
+
+  // Crisp anodized mullions + entrance doorway + sill
   for (const mx of [-3.6, -1.2, 1.2, 3.6]) {
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.35, 0.10), trimMat);
-    mullion.position.set(mx, 1.55, 2.66);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.38, 0.14), trimMat);
+    mullion.position.set(mx, 1.62, 2.68);
     g.add(mullion);
   }
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(7.45, 0.16, 0.22), trimMat);
-  sill.position.set(0, 0.44, 2.68);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(7.48, 0.18, 0.24), trimMat);
+  sill.position.set(0, 0.48, 2.69);
   g.add(sill);
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.18, 1.85), awningMat);
-  awning.position.set(0, 2.85, 3.25);
-  awning.rotation.x = 0.25;
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.82, 0.18), new THREE.MeshBasicMaterial({ map: signTex }));
-  sign.position.set(0, 3.65, 2.68);
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.36, 5.5), trimMat);
-  parapet.position.y = 4.25;
-  g.add(body, win, awning, sign, parapet);
+
+  // Angled striped fabric awning + front valance drop
+  const awning = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.14, 1.95), awningMat);
+  awning.position.set(0, 2.98, 3.30);
+  awning.rotation.x = 0.28;
+  awning.castShadow = true;
+  const valance = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.28, 0.06), awningMat);
+  valance.position.set(0, 2.58, 4.21);
+  g.add(awning, valance);
+
+  // Framed fascia signboard
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.88, 0.20), new THREE.MeshBasicMaterial({ map: signTex }));
+  sign.position.set(0, 3.92, 2.70);
+  g.add(sign);
+
+  // Flanking sidewalk stone planter boxes filled with lush rounded greenery!
+  for (const px of [-4.15, 4.15]) {
+    const pot = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.85), plinthMat);
+    pot.position.set(px, 0.36, 3.25);
+    pot.castShadow = true;
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), shrubMat);
+    bush.scale.set(1.15, 0.78, 0.90);
+    bush.position.set(px, 0.78, 3.25);
+    bush.castShadow = true;
+    g.add(pot, bush);
+  }
+
   return g;
 }
 

@@ -72,47 +72,49 @@ export function createSkyShaderMaterial(envCfg) {
         vec3 d = normalize(vWorldDir);
         float y = d.y;
 
-        // Smooth multi-stop Rayleigh gradient
+        // Smooth multi-stop Rayleigh atmospheric gradient (crisp deep zenith, warm pale horizon)
         vec3 col;
         if (y >= 0.0) {
-          float h1 = smoothstep(0.0, 0.22, y);
-          float h2 = smoothstep(0.18, 0.65, y);
-          col = mix(uLowColor, uHorizonColor, smoothstep(0.0, 0.08, y));
+          float h1 = smoothstep(0.0, 0.24, y);
+          float h2 = smoothstep(0.16, 0.68, y);
+          col = mix(uLowColor, uHorizonColor, smoothstep(0.0, 0.10, y));
           col = mix(col, uMidColor, h1);
           col = mix(col, uTopColor, h2);
         } else {
           col = mix(uLowColor, uGroundColor, smoothstep(0.0, -0.22, y));
         }
 
-        // Crisp solar disc + realistic Mie forward-scattering glow (controlled so never blows out)
+        // Crisp realistic solar disc + restrained Mie scattering (never blows out the sky!)
         float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-        float mie = pow(sunDot, 7.0) * (uIsSunset > 0.5 ? 0.52 : 0.28);
-        float aureole = pow(sunDot, 64.0) * (uIsSunset > 0.5 ? 0.68 : 0.45);
-        float disc = smoothstep(0.9978, 0.9990, sunDot);
-        col += uSunColor * (mie + aureole * 0.85);
-        col = mix(col, vec3(1.0, 0.98, 0.92), disc * 0.95);
+        float mie = pow(sunDot, 10.0) * (uIsSunset > 0.5 ? 0.38 : 0.11);
+        float aureole = pow(sunDot, 120.0) * (uIsSunset > 0.5 ? 0.42 : 0.16);
+        float disc = smoothstep(0.99915, 0.99965, sunDot);
+        col += uSunColor * (mie + aureole * 0.72);
+        col = mix(col, vec3(1.0, 0.97, 0.90), disc * 0.92);
 
-        // Layered procedural sky clouds with sunlit rim undersides
-        if (y > 0.025) {
-          vec2 uv = d.xz / (y + 0.14);
-          uv += vec2(uTime * 0.008, uTime * 0.003);
-          float c1 = fbm(uv * 1.15);
-          float c2 = fbm(uv * 2.4 + vec2(4.2, -1.5));
-          float cloudMask = smoothstep(0.46, 0.78, c1 * 0.78 + c2 * 0.28);
-          float horizonFade = smoothstep(0.025, 0.16, y) * smoothstep(0.98, 0.45, y);
+        // Soft layered cumulus/cirrus clouds with realistic sunlit tops & cool undersides
+        if (y > 0.02) {
+          vec2 uv = d.xz / (y + 0.16);
+          uv += vec2(uTime * 0.007, uTime * 0.0025);
+          float c1 = fbm(uv * 1.12);
+          float c2 = fbm(uv * 2.35 + vec2(4.2, -1.5));
+          float cloudDensity = c1 * 0.74 + c2 * 0.32;
+          float cloudMask = smoothstep(0.47, 0.77, cloudDensity);
+          float horizonFade = smoothstep(0.02, 0.15, y) * smoothstep(0.98, 0.42, y);
 
-          vec3 cloudShadow = uIsSunset > 0.5 ? vec3(0.24, 0.18, 0.32) : vec3(0.76, 0.84, 0.92);
-          vec3 cloudLit = uIsSunset > 0.5 ? vec3(1.0, 0.64, 0.38) : vec3(1.0, 0.99, 0.96);
-          float rim = clamp(pow(sunDot, 3.0) * 1.2 + (1.0 - c2) * 0.45, 0.0, 1.0);
-          vec3 cloudCol = mix(cloudShadow, cloudLit, rim * (uIsSunset > 0.5 ? 0.85 : 0.95));
+          vec3 cloudShadow = uIsSunset > 0.5 ? vec3(0.24, 0.17, 0.30) : vec3(0.64, 0.75, 0.87);
+          vec3 cloudLit = uIsSunset > 0.5 ? vec3(1.0, 0.66, 0.40) : vec3(0.99, 0.98, 0.95);
+          float sunEdge = pow(sunDot, 4.0) * 0.65;
+          float heightLit = smoothstep(0.44, 0.76, cloudDensity) * 0.68 + (1.0 - c2) * 0.32;
+          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(heightLit + sunEdge * (1.0 - cloudMask * 0.4), 0.0, 1.0));
 
-          col = mix(col, cloudCol, cloudMask * horizonFade * (uIsSunset > 0.5 ? 0.68 : 0.58));
+          col = mix(col, cloudCol, cloudMask * horizonFade * (uIsSunset > 0.5 ? 0.72 : 0.66));
         }
 
         // Faint crisp stars near zenith at sunset/dusk
-        if (uIsSunset > 0.5 && y > 0.26) {
-          float star = step(0.9965, hash(floor(d.xz / (y + 0.2) * 140.0)));
-          col += vec3(0.85, 0.92, 1.0) * star * smoothstep(0.26, 0.65, y) * 0.45;
+        if (uIsSunset > 0.5 && y > 0.28) {
+          float star = step(0.9968, hash(floor(d.xz / (y + 0.2) * 140.0)));
+          col += vec3(0.85, 0.92, 1.0) * star * smoothstep(0.28, 0.65, y) * 0.40;
         }
 
         gl_FragColor = vec4(col, 1.0);

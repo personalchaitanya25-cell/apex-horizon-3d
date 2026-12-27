@@ -7,13 +7,14 @@ import {
 } from './openWorldMap.js';
 import { simplex2D, fbm2D, ridged2D, createNoiseTerrainTextures } from './noise.js';
 import { getPBRKit } from './pbrKit.js';
+import { getInstancedPropKit } from './proceduralInstancing.js';
 
 const CHUNK_SIZE = 118;
 const GRID_COUNT = 6; // 6x6 chunks covering ~[-354..354] around Apex Bay
 const WORLD_ORIGIN_X = -GRID_COUNT * CHUNK_SIZE * 0.5 + 10;
 const WORLD_ORIGIN_Z = -GRID_COUNT * CHUNK_SIZE * 0.5;
-const SEG_HIGH = 16;
-const SEG_LOW = 7;
+const SEG_HIGH = 22;
+const SEG_LOW = 10;
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -89,15 +90,16 @@ export function sampleProceduralHeight(x, z) {
   const mountainWeight = smoothstep(4, 78, outerDist);
 
   // Subtle rolling meadow hills inside empty blocks & greenbelts
-  const meadow = fbm2D(x * 0.011, z * 0.011, 3) * 0.5 + 0.5;
-  const hillH = (meadow * meadow) * 7.5;
+  const meadow = fbm2D(x * 0.011, z * 0.011, 4) * 0.5 + 0.5;
+  const hillH = (meadow * meadow) * 9.5;
 
-  // Dramatic ridged mountain peaks ringing the horizon
-  const ridge = ridged2D(x * 0.0068 + 4.2, z * 0.0068 - 1.8, 3);
-  const detail = fbm2D(x * 0.022, z * 0.022, 2) * 3.2;
-  const mtnH = mountainWeight * (ridge * 54.0 + Math.max(0, detail));
+  // Dramatic sculpted ridged mountain peaks ringing the horizon with strata variation
+  const ridge = ridged2D(x * 0.0062 + 4.2, z * 0.0062 - 1.8, 4);
+  const subRidge = ridged2D(x * 0.015 - 2.1, z * 0.015 + 3.4, 2);
+  const detail = fbm2D(x * 0.024, z * 0.024, 2) * 3.8;
+  const mtnH = mountainWeight * (ridge * 68.0 + subRidge * 14.0 + Math.max(-1.2, detail));
 
-  return -0.05 + mask * (hillH * 0.65 + mtnH);
+  return -0.05 + mask * (hillH * 0.72 + mtnH);
 }
 
 function writeVertexColor(out, idx, h, slope, palette, nVar) {
@@ -107,18 +109,24 @@ function writeVertexColor(out, idx, h, slope, palette, nVar) {
   const cPeak = palette.peak;
 
   let r = cGrass[0], g = cGrass[1], b = cGrass[2];
-  // Slight organic grass hue patchiness from Simplex noise
-  const patch = nVar * 0.08;
-  r += patch; g += patch * 1.1; b -= patch * 0.4;
+  // Multi-tone natural grass + damp moss + warm meadow patchiness from Simplex noise
+  const patch = nVar * 0.11;
+  r += patch * 0.9; g += patch * 1.15; b -= patch * 0.45;
 
-  // Blend steeper slopes into natural dirt/rock strata
-  const rockAmt = smoothstep(0.24, 0.62, slope + Math.max(0, (h - 14) / 42));
-  r = r * (1 - rockAmt) + (cSlope[0] * 0.45 + cRock[0] * 0.55) * rockAmt;
-  g = g * (1 - rockAmt) + (cSlope[1] * 0.45 + cRock[1] * 0.55) * rockAmt;
-  b = b * (1 - rockAmt) + (cSlope[2] * 0.45 + cRock[2] * 0.55) * rockAmt;
+  // Blend dry dirt/soil band along gentle slopes & mid-elevations
+  const dirtAmt = smoothstep(0.10, 0.30, slope + Math.max(0, nVar * 0.14));
+  r = r * (1 - dirtAmt * 0.65) + cSlope[0] * (dirtAmt * 0.65);
+  g = g * (1 - dirtAmt * 0.65) + cSlope[1] * (dirtAmt * 0.65);
+  b = b * (1 - dirtAmt * 0.65) + cSlope[2] * (dirtAmt * 0.65);
+
+  // Blend steeper slopes into natural stratified cliff rock
+  const rockAmt = smoothstep(0.22, 0.56, slope + Math.max(0, (h - 16) / 40));
+  r = r * (1 - rockAmt) + cRock[0] * rockAmt;
+  g = g * (1 - rockAmt) + cRock[1] * rockAmt;
+  b = b * (1 - rockAmt) + cRock[2] * rockAmt;
 
   // Blend high peaks into sunlit alpine caps / mesa highlights
-  const peakAmt = smoothstep(26, 46, h);
+  const peakAmt = smoothstep(32, 54, h + nVar * 6.0);
   r = r * (1 - peakAmt) + cPeak[0] * peakAmt;
   g = g * (1 - peakAmt) + cPeak[1] * peakAmt;
   b = b * (1 - peakAmt) + cPeak[2] * peakAmt;
@@ -130,36 +138,36 @@ function writeVertexColor(out, idx, h, slope, palette, nVar) {
 
 const BIOME_PALETTES = {
   sunset: {
-    grass: [0.34, 0.49, 0.31],
-    slope: [0.46, 0.39, 0.32],
-    rock:  [0.36, 0.31, 0.38],
-    peak:  [0.64, 0.49, 0.50],
+    grass: [0.30, 0.44, 0.27],
+    slope: [0.46, 0.37, 0.29],
+    rock:  [0.34, 0.29, 0.36],
+    peak:  [0.62, 0.48, 0.48],
     rockHex: 0x625666,
     tuftHex: 0x456b38,
     pineHex: 0x265438
   },
   day: {
-    grass: [0.32, 0.56, 0.30],
-    slope: [0.48, 0.44, 0.33],
-    rock:  [0.44, 0.47, 0.52],
-    peak:  [0.82, 0.88, 0.94],
+    grass: [0.27, 0.49, 0.25],
+    slope: [0.47, 0.41, 0.30],
+    rock:  [0.42, 0.45, 0.50],
+    peak:  [0.86, 0.90, 0.95],
     rockHex: 0x76808a,
-    tuftHex: 0x3b7a38,
-    pineHex: 0x24663c
+    tuftHex: 0x3b7234,
+    pineHex: 0x215836
   },
   desert: {
-    grass: [0.76, 0.54, 0.33],
-    slope: [0.72, 0.42, 0.24],
-    rock:  [0.58, 0.33, 0.22],
-    peak:  [0.86, 0.66, 0.48],
+    grass: [0.74, 0.52, 0.31],
+    slope: [0.68, 0.40, 0.23],
+    rock:  [0.54, 0.30, 0.20],
+    peak:  [0.86, 0.65, 0.46],
     rockHex: 0x9b5a3a,
     tuftHex: 0x948040,
     pineHex: 0x4d733e
   },
   snow: {
-    grass: [0.79, 0.86, 0.93],
-    slope: [0.58, 0.66, 0.74],
-    rock:  [0.42, 0.48, 0.56],
+    grass: [0.78, 0.85, 0.92],
+    slope: [0.56, 0.64, 0.72],
+    rock:  [0.38, 0.45, 0.53],
     peak:  [0.95, 0.98, 1.00],
     rockHex: 0x687686,
     tuftHex: 0x6c8882,
@@ -222,38 +230,22 @@ export class OpenWorldTerrain {
       roughness: 0.94,
       metalness: 0.02
     });
-    this.rockMat = new THREE.MeshStandardMaterial({
-      color: 0x76808a,
-      normalMap: pbr.rockNormalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      roughness: 0.92,
-      flatShading: true
-    });
-    this.tuftMat = new THREE.MeshStandardMaterial({ color: 0x3b7a38, roughness: 0.85, side: THREE.DoubleSide });
-    this.trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x5c3e26,
-      normalMap: pbr.barkNormalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.95
-    });
-    this.pineMat = new THREE.MeshStandardMaterial({ color: 0x24663c, roughness: 0.82, flatShading: true });
+    const pk = getInstancedPropKit();
+    this.rockMat = pk.mat.rockMat;
+    this.tuftMat = pk.mat.grassMat;
+    this.trunkMat = pk.mat.trunkMat;
+    this.pineMat = pk.mat.pineLeafMat;
 
-    // Shared low-poly instanced asset geometries
-    const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
-    const tuftGeo = new THREE.ConeGeometry(0.55, 0.95, 4);
-    tuftGeo.translate(0, 0.45, 0);
-    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.2, 5);
-    trunkGeo.translate(0, 1.1, 0);
-    const pineGeo = new THREE.ConeGeometry(1.9, 5.2, 6);
-    pineGeo.translate(0, 4.0, 0);
+    // Reuse upgraded multi-tier fluted pine, arching grass tuft & clustered boulder geometries
+    const rockGeo = pk.geo.rockLoGeo;
+    const tuftGeo = pk.geo.grassTuftLoGeo;
+    const trunkGeo = pk.geo.pineTrunkGeo;
+    const pineGeo = pk.geo.pineCanopyHiGeo;
 
     this.chunks = [];
-    this.rockMatrices = [];
-    this.tuftMatrices = [];
-    this.treeTrunkMatrices = [];
-    this.treePineMatrices = [];
 
     const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
 
     for (let gx = 0; gx < GRID_COUNT; gx++) {
       for (let gz = 0; gz < GRID_COUNT; gz++) {
@@ -280,11 +272,11 @@ export class OpenWorldTerrain {
         const chunkTrunks = [];
         const chunkPines = [];
 
-        const step = 16;
+        const step = 14;
         for (let lx = -CHUNK_SIZE * 0.45; lx <= CHUNK_SIZE * 0.45; lx += step) {
           for (let lz = -CHUNK_SIZE * 0.45; lz <= CHUNK_SIZE * 0.45; lz += step) {
-            const jx = simplex2D(cx + lx * 0.13, cz + lz * 0.17) * 6.5;
-            const jz = simplex2D(cx + lx * 0.19 + 3.1, cz + lz * 0.11 - 2.4) * 6.5;
+            const jx = simplex2D(cx + lx * 0.13, cz + lz * 0.17) * 6.0;
+            const jz = simplex2D(cx + lx * 0.19 + 3.1, cz + lz * 0.11 - 2.4) * 6.0;
             const wx = cx + lx + jx;
             const wz = cz + lz + jz;
 
@@ -292,45 +284,57 @@ export class OpenWorldTerrain {
             if (mask < 0.35) continue; // never place rocks/trees on roads, parks, or city plots!
 
             const h = sampleProceduralHeight(wx, wz);
+            // Skip very steep cliff faces so distant LOD triangles never leave floating rocks or trees
+            const dhx = Math.abs(sampleProceduralHeight(wx + 5, wz) - sampleProceduralHeight(wx - 5, wz));
+            const dhz = Math.abs(sampleProceduralHeight(wx, wz + 5) - sampleProceduralHeight(wx, wz - 5));
+            if (Math.max(dhx, dhz) > 4.2) continue;
+
             const nPick = simplex2D(wx * 0.08, wz * 0.08);
             const nForest = fbm2D(wx * 0.015 + 7.4, wz * 0.015 - 3.9, 2);
+            const nTint = 0.84 + (simplex2D(wx * 0.21 + 1.3, wz * 0.21 - 2.7) * 0.5 + 0.5) * 0.30;
 
-            if (nPick > 0.42 && h < 34) {
-              // Natural rock / boulder outcrop
-              const sc = 0.85 + Math.abs(nPick) * 2.1;
-              dummy.position.set(wx, h + sc * 0.32, wz);
-              dummy.rotation.set(nPick * 0.4, wx * 0.37, nForest * 0.3);
-              dummy.scale.set(sc * 1.15, sc * 0.72, sc * 0.95);
+            if (nPick > 0.38 && h < 24) {
+              // Natural rock / boulder outcrop sunk firmly into slope
+              const sc = 0.85 + Math.abs(nPick) * 2.15;
+              dummy.position.set(wx, h - sc * 0.35, wz);
+              dummy.rotation.set(nPick * 0.16, wx * 0.37, nForest * 0.14);
+              dummy.scale.set(sc * (1.05 + Math.abs(nForest) * 0.35), sc * 0.78, sc * 0.95);
               dummy.updateMatrix();
-              chunkRocks.push(dummy.matrix.clone());
-            } else if (nForest > 0.06 && h > 0.6 && h < 26) {
-              // Natural conifer pine cluster on rolling hills & lower mountainsides
-              const sc = 0.85 + Math.abs(nForest) * 1.35;
-              dummy.position.set(wx, h - 0.15, wz);
-              dummy.rotation.set(0, wx * 0.5, 0);
-              dummy.scale.set(sc, sc * (0.95 + Math.abs(nPick) * 0.45), sc);
+              chunkRocks.push({ m: dummy.matrix.clone(), t: nTint });
+            } else if (nForest > 0.04 && h > 0.5 && h < 20) {
+              // Natural multi-tier conifer pine cluster firmly rooted in hills
+              const sc = 0.82 + Math.abs(nForest) * 1.35;
+              dummy.position.set(wx, h - 0.85, wz);
+              dummy.rotation.set((nPick * 0.04), wx * 0.5, (nForest * 0.04));
+              dummy.scale.set(sc, sc * (0.88 + Math.abs(nPick) * 0.42), sc);
               dummy.updateMatrix();
-              chunkTrunks.push(dummy.matrix.clone());
-              chunkPines.push(dummy.matrix.clone());
-            } else if (nPick < -0.25 && h < 12) {
-              // Grass tuft cluster on sunlit meadows
-              const sc = 0.7 + Math.abs(nPick) * 0.9;
-              dummy.position.set(wx, h - 0.04, wz);
+              chunkTrunks.push({ m: dummy.matrix.clone(), t: 0.88 + nTint * 0.14 });
+              chunkPines.push({ m: dummy.matrix.clone(), t: nTint });
+            } else if (nPick < -0.18 && h < 11) {
+              // Arching grass tuft cluster on sunlit meadows
+              const sc = 0.72 + Math.abs(nPick) * 0.85;
+              dummy.position.set(wx, h - 0.12, wz);
               dummy.rotation.set(0, wz * 0.4, 0);
-              dummy.scale.set(sc, sc, sc);
+              dummy.scale.set(sc, sc * (0.72 + Math.abs(nForest) * 0.32), sc);
               dummy.updateMatrix();
-              chunkTufts.push(dummy.matrix.clone());
+              chunkTufts.push({ m: dummy.matrix.clone(), t: nTint });
             }
           }
         }
 
-        const makeInst = (geo, mat, mats) => {
-          if (mats.length === 0) return null;
-          const im = new THREE.InstancedMesh(geo, mat, mats.length);
-          for (let i = 0; i < mats.length; i++) im.setMatrixAt(i, mats[i]);
+        const makeInst = (geo, mat, items) => {
+          if (items.length === 0) return null;
+          const im = new THREE.InstancedMesh(geo, mat, items.length);
+          for (let i = 0; i < items.length; i++) {
+            im.setMatrixAt(i, items[i].m);
+            tmpCol.setRGB(items[i].t, items[i].t, items[i].t * 0.96);
+            im.setColorAt(i, tmpCol);
+          }
           im.instanceMatrix.needsUpdate = true;
+          if (im.instanceColor) im.instanceColor.needsUpdate = true;
+          im.computeBoundingSphere();
           this.root.add(im);
-          return im;
+          return { mesh: im, baseCount: items.length };
         };
 
         const props = {
@@ -361,14 +365,24 @@ export class OpenWorldTerrain {
   }
 
   /**
-   * Distance-based chunk LOD switching (zero GC per frame!).
+   * Distance-based chunk LOD switching & quality-tier density scaling (zero GC per frame!).
    */
   updateLOD(px, pz, quality = 'medium') {
     const isPotato = quality === 'potato';
     const isLow = quality === 'low';
     const highDistSq = isPotato ? 0 : (isLow ? 125 * 125 : 185 * 185);
     const maxDistSq = isPotato ? 260 * 260 : (isLow ? 340 * 340 : 440 * 440);
+    const propDensity = isPotato ? 0.45 : (isLow ? 0.72 : (quality === 'high' ? 1.0 : 0.88));
     this.terrainMat.normalScale.set(isPotato ? 0 : 0.32, isPotato ? 0 : 0.32);
+
+    const applyEntry = (entry, visible, density) => {
+      if (!entry) return;
+      entry.mesh.visible = visible;
+      if (visible) {
+        const cnt = Math.max(1, Math.floor(entry.baseCount * density));
+        if (entry.mesh.count !== cnt) entry.mesh.count = cnt;
+      }
+    };
 
     for (let i = 0; i < this.chunks.length; i++) {
       const ch = this.chunks[i];
@@ -379,10 +393,10 @@ export class OpenWorldTerrain {
       if (dSq > maxDistSq) {
         ch.highMesh.visible = false;
         ch.lowMesh.visible = false;
-        if (ch.props.rocks) ch.props.rocks.visible = false;
-        if (ch.props.tufts) ch.props.tufts.visible = false;
-        if (ch.props.trunks) ch.props.trunks.visible = false;
-        if (ch.props.pines) ch.props.pines.visible = false;
+        applyEntry(ch.props.rocks, false, propDensity);
+        applyEntry(ch.props.tufts, false, propDensity);
+        applyEntry(ch.props.trunks, false, propDensity);
+        applyEntry(ch.props.pines, false, propDensity);
         continue;
       }
 
@@ -391,10 +405,10 @@ export class OpenWorldTerrain {
       ch.lowMesh.visible = !useHigh;
 
       const showLargeProps = !isPotato || dSq < 190 * 190;
-      if (ch.props.rocks) ch.props.rocks.visible = showLargeProps;
-      if (ch.props.trunks) ch.props.trunks.visible = showLargeProps;
-      if (ch.props.pines) ch.props.pines.visible = showLargeProps;
-      if (ch.props.tufts) ch.props.tufts.visible = useHigh && !isPotato;
+      applyEntry(ch.props.rocks, showLargeProps, propDensity);
+      applyEntry(ch.props.trunks, showLargeProps, propDensity);
+      applyEntry(ch.props.pines, showLargeProps, propDensity);
+      applyEntry(ch.props.tufts, useHigh && !isPotato, propDensity);
     }
   }
 }

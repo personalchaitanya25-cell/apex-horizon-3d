@@ -1434,6 +1434,28 @@ export function createCityRoadTextures() {
   }
   ctx.putImageData(img, 0, 0);
 
+  // Subtle sealed asphalt cracks & micro tar patch variation (breaks up tiling!)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(14, 16, 20, 0.58)';
+  ctx.lineWidth = 1.6;
+  const crRand = seededRand(909);
+  for (let i = 0; i < 6; i++) {
+    let cx = 64 + crRand() * (w - 128);
+    let cy = crRand() * h;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    for (let s = 0; s < 7; s++) {
+      cx += (crRand() - 0.5) * 34;
+      cy += (crRand() - 0.35) * 32;
+      ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+  }
+  // Subtle rectangular asphalt repair patch
+  ctx.fillStyle = 'rgba(20, 23, 28, 0.24)';
+  ctx.fillRect(108, 180, 96, 72);
+  ctx.restore();
+
   // Subtle stone curb joints (every 64px)
   for (let y = 0; y < h; y += 64) {
     ctx.fillStyle = 'rgba(18, 22, 28, 0.48)';
@@ -1445,7 +1467,7 @@ export function createCityRoadTextures() {
   for (const lx of [curbPx + 9, w - curbPx - 17]) {
     ctx.fillStyle = 'rgba(8, 10, 14, 0.34)';
     ctx.fillRect(lx - 2, 0, 12, h);
-    ctx.fillStyle = '#e8eef5';
+    ctx.fillStyle = '#dde4ec';
     ctx.fillRect(lx, 0, 8, h);
   }
 
@@ -1453,7 +1475,7 @@ export function createCityRoadTextures() {
   for (let y = 16; y < h; y += 128) {
     ctx.fillStyle = 'rgba(8, 10, 14, 0.34)';
     ctx.fillRect(w * 0.5 - 11, y - 1, 22, 74);
-    ctx.fillStyle = '#f0a61a';
+    ctx.fillStyle = '#e89d18';
     ctx.fillRect(w * 0.5 - 9, y, 6, 72);
     ctx.fillRect(w * 0.5 + 3, y, 6, 72);
 
@@ -1470,7 +1492,7 @@ export function createCityRoadTextures() {
   colorMap.wrapT = THREE.RepeatWrapping;
   colorMap.anisotropy = 4;
 
-  // Smooth organic roughness map (no harsh stripes!)
+  // Higher matte mineral roughness (stops asphalt from looking like shiny plastic in daylight!)
   const rs = 256;
   const rc = document.createElement('canvas');
   rc.width = rs;
@@ -1488,22 +1510,22 @@ export function createCityRoadTextures() {
       const ed = Math.min(x, rs - 1 - x);
       let val;
       if (ed < 11) {
-        val = 220 + (m - 0.5) * 16;
+        val = 232 + (m - 0.5) * 14;
       } else {
-        val = 202 + (m - 0.5) * 28 + (mid - 0.5) * 14 + (rr() - 0.5) * 12;
+        val = 224 + (m - 0.5) * 24 + (mid - 0.5) * 14 + (rr() - 0.5) * 12;
         const isRight = x > rs * 0.5;
         const lc = isRight ? rs * 0.725 : rs * 0.275;
         const dl = (x - (lc - 27)) / 16;
         const dr = (x - (lc + 27)) / 16;
-        val -= Math.min(1, Math.exp(-dl * dl) + Math.exp(-dr * dr)) * 50;
+        val -= Math.min(1, Math.exp(-dl * dl) + Math.exp(-dr * dr)) * 34;
       }
-      const v = Math.max(92, Math.min(242, Math.round(val)));
+      const v = Math.max(132, Math.min(250, Math.round(val)));
       const idx = (y * rs + x) * 4;
       rd[idx] = v; rd[idx + 1] = v; rd[idx + 2] = v; rd[idx + 3] = 255;
     }
   }
   rctx.putImageData(rImg, 0, 0);
-  rctx.fillStyle = 'rgb(106,106,106)';
+  rctx.fillStyle = 'rgb(142,142,142)';
   rctx.fillRect(15, 0, 4, rs);
   rctx.fillRect(rs - 19, 0, 4, rs);
 
@@ -1512,7 +1534,7 @@ export function createCityRoadTextures() {
   roughMap.wrapT = THREE.RepeatWrapping;
   roughMap.anisotropy = 4;
 
-  // Fine subtle height -> Sobel normal map
+  // Fine mineral height -> Sobel normal map
   const hc = document.createElement('canvas');
   hc.width = rs;
   hc.height = rs;
@@ -1527,45 +1549,86 @@ export function createCityRoadTextures() {
       const mid = sampleN(nMid, nx, ny);
       const fine = sampleN(nFine, nx, ny);
       const ed = Math.min(x, rs - 1 - x);
-      let hv = 128 + (mid - 0.5) * 14 + (fine - 0.5) * 18 + (rn() - 0.5) * 16;
-      if (ed < 11) hv += 34; // raised stone curb
-      else if (ed < 15) hv -= 20; // crisp gutter trough
+      let hv = 128 + (mid - 0.5) * 18 + (fine - 0.5) * 24 + (rn() - 0.5) * 22;
+      if (ed < 11) hv += 38; // raised stone curb
+      else if (ed < 15) hv -= 22; // crisp gutter trough
       const v = Math.max(0, Math.min(255, Math.round(hv)));
       const idx = (y * rs + x) * 4;
       hd[idx] = v; hd[idx + 1] = v; hd[idx + 2] = v; hd[idx + 3] = 255;
     }
   }
   hctx.putImageData(hImg, 0, 0);
-  const normalMap = heightCanvasToNormalTexture(hc, 1.2, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
+  const normalMap = heightCanvasToNormalTexture(hc, 1.55, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
   normalMap.anisotropy = 4;
 
   return { colorMap, roughMap, normalMap };
 }
 
 /**
+ * Rich architectural concrete/granite sidewalk paver PBR texture set
+ * (albedo + beveled joint normal map + subtle roughness variation).
+ */
+export function createSidewalkMaps() {
+  const s = 256;
+  const c = document.createElement('canvas');
+  c.width = s; c.height = s;
+  const ctx = c.getContext('2d');
+
+  const hc = document.createElement('canvas');
+  hc.width = s; hc.height = s;
+  const hctx = hc.getContext('2d');
+
+  // Deep weathered mortar joint base
+  ctx.fillStyle = '#6c737d';
+  ctx.fillRect(0, 0, s, s);
+  hctx.fillStyle = 'rgb(60,60,60)';
+  hctx.fillRect(0, 0, s, s);
+
+  const rand = seededRand(444);
+  const tile = 64;
+  for (let row = 0; row < 4; row++) {
+    const xOff = (row % 2) * 32;
+    for (let col = -1; col < 5; col++) {
+      const x = col * tile + xOff;
+      const y = row * tile;
+      const v = 148 + Math.floor(rand() * 30);
+      const warm = Math.floor((rand() - 0.5) * 10);
+      ctx.fillStyle = `rgb(${v + warm},${v + 2},${v + 5 - warm})`;
+      ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+      // Subtle top-left bevel highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(x + 2, y + 2, tile - 4, 2);
+      ctx.fillRect(x + 2, y + 2, 2, tile - 4);
+      // Micro speckles
+      for (let sp = 0; sp < 14; sp++) {
+        const sv = 110 + Math.floor(rand() * 80);
+        ctx.fillStyle = `rgba(${sv},${sv},${sv},0.16)`;
+        ctx.fillRect(x + 4 + rand() * (tile - 10), y + 4 + rand() * (tile - 10), 2, 2);
+      }
+
+      const hv = 192 + Math.floor((rand() - 0.5) * 28);
+      hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
+      hctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+    }
+  }
+
+  const colorMap = new THREE.CanvasTexture(c);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.anisotropy = 4;
+
+  const normalMap = heightCanvasToNormalTexture(hc, 1.45, THREE.RepeatWrapping, THREE.RepeatWrapping);
+  normalMap.anisotropy = 4;
+
+  return { colorMap, normalMap };
+}
+
+/**
  * Sunlit architectural concrete sidewalk paver tile texture for waterfront boardwalks & park paths.
  */
 export function createSidewalkTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#9aa3b0';
-  ctx.fillRect(0, 0, 256, 256);
-
-  const rand = seededRand(444);
-  for (let y = 0; y < 256; y += 64) {
-    for (let x = 0; x < 256; x += 64) {
-      const v = 138 + Math.floor(rand() * 28);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-      ctx.fillRect(x + 2, y + 2, 60, 60);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return createSidewalkMaps().colorMap;
 }
 
 /**

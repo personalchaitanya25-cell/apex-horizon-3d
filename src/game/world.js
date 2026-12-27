@@ -11,6 +11,13 @@ import {
 import { createSkyShaderMaterial, syncSkyUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
 import { getPBRKit } from './pbrKit.js';
+import {
+  getInstancedPropKit,
+  buildInstancedMesh,
+  createRng,
+  makeTint,
+  INSTANCING_QUALITY
+} from './proceduralInstancing.js';
 
 const CHUNK_LEN = 60;
 const CHUNK_COUNT = 6;
@@ -30,8 +37,12 @@ export class HighwayWorld {
     this.isTwoWay = false;
     this.skyTime = 0;
 
-    // Shared modern architecture kit (reused by Race Circuit & Open World too!)
+    // Shared modern architecture & GPU procedural instancing kits
     this.archKit = createArchitectureKit();
+    this.propKit = getInstancedPropKit();
+    this.chunkInstMeta = [];
+    this._tmpObj = new THREE.Object3D();
+    this.quality = 'medium';
 
     this.roadTexturesOneWay = createRoadTextures(false);
     this.roadTexturesTwoWay = createRoadTextures(true);
@@ -45,10 +56,10 @@ export class HighwayWorld {
       map: this.roadTexturesOneWay.colorMap,
       roughnessMap: this.roadTexturesOneWay.roughMap,
       normalMap: this.roadTexturesOneWay.normalMap,
-      normalScale: new THREE.Vector2(0.42, 0.42),
-      roughness: 0.92,
-      metalness: 0.05,
-      envMapIntensity: 0.95,
+      normalScale: new THREE.Vector2(0.56, 0.56),
+      roughness: 0.95,
+      metalness: 0.03,
+      envMapIntensity: 0.76,
       color: 0xe6eaf2
     });
     this.roadMat.map.repeat.set(1, 3);
@@ -126,43 +137,12 @@ export class HighwayWorld {
     this.skyGroup.add(this.skyMesh);
     this.scene.add(this.skyGroup);
 
-    // Distant flanking layered mountain ridges & skyline silhouette ring
+    // Distant flanking layered mountain ridges (GPU instanced) & skyline silhouette ring
     this.mountainGroup = this.buildMountainsAndHorizon();
     this.scene.add(this.mountainGroup);
 
-    // Shared palm geometry so all chunks draw fast on mobile (curved tapered fronds!)
-    this.palmTrunkGeo = new THREE.CylinderGeometry(0.11, 0.24, 1, 7);
-    this.palmFrondGeo = (() => {
-      const segs = 5;
-      const pos = [];
-      const idx = [];
-      const widths = [0.16, 0.36, 0.40, 0.26, 0.12, 0.0];
-      const len = 3.05;
-      for (let s = 0; s <= segs; s++) {
-        const t = s / segs;
-        const z = t * len;
-        const y = Math.sin(t * Math.PI * 0.85) * 0.62 - t * t * 1.15;
-        const hw = widths[s];
-        const vDip = hw * 0.28;
-        pos.push(-hw, y - vDip, z);
-        pos.push(0, y + 0.05, z);
-        pos.push(hw, y - vDip, z);
-      }
-      for (let s = 0; s < segs; s++) {
-        const b = s * 3;
-        idx.push(b, b + 3, b + 1, b + 1, b + 3, b + 4);
-        idx.push(b + 1, b + 4, b + 2, b + 2, b + 4, b + 5);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      return g;
-    })();
     this.foliageMat.side = THREE.DoubleSide;
     this.foliageAltMat.side = THREE.DoubleSide;
-    this.coconutGeo = new THREE.DodecahedronGeometry(0.14, 0);
-    this.coconutMat = new THREE.MeshStandardMaterial({ color: 0x4f3620, roughness: 0.92 });
 
     this.buildChunks();
     this.setEnvironment('sunset');
@@ -170,29 +150,52 @@ export class HighwayWorld {
 
   buildMountainsAndHorizon() {
     const group = new THREE.Group();
+    const rng = createRng(1337);
     const peakGeo = new THREE.ConeGeometry(1, 1, 7);
+    const dummy = new THREE.Object3D();
+
+    this.mountainNearData = [];
+    const nearItems = [];
     for (let i = 0; i < 18; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const peak = new THREE.Mesh(peakGeo, this.rockMat);
-      const sx = 32 + Math.random() * 48;
-      const sy = 22 + Math.random() * 38;
-      const sz = 32 + Math.random() * 48;
-      peak.scale.set(sx, sy, sz);
-      peak.position.set(side * (72 + Math.random() * 72), sy * 0.36 - 5, -i * 22 + 30);
-      peak.rotation.y = Math.random() * Math.PI;
-      group.add(peak);
+      const sx = 32 + rng() * 48;
+      const sy = 22 + rng() * 38;
+      const sz = 32 + rng() * 48;
+      const x = side * (72 + rng() * 72);
+      const y = sy * 0.36 - 5;
+      const z = -i * 22 + 30;
+      const ry = rng() * Math.PI;
+      this.mountainNearData.push({ x, y, z, sx, sy, sz, ry });
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      nearItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.86, 1.12, 0.05) });
     }
+    this.nearMountainsMesh = buildInstancedMesh(peakGeo, this.rockMat, nearItems, { frustumCulled: false });
+    if (this.nearMountainsMesh) group.add(this.nearMountainsMesh);
+
+    this.mountainFarData = [];
+    const farItems = [];
     for (let i = 0; i < 14; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const peak = new THREE.Mesh(peakGeo, this.rockFarMat);
-      const sx = 52 + Math.random() * 64;
-      const sy = 48 + Math.random() * 68;
-      const sz = 52 + Math.random() * 64;
-      peak.scale.set(sx, sy, sz);
-      peak.position.set(side * (142 + Math.random() * 58), sy * 0.40 - 6, -i * 28 + 30);
-      peak.rotation.y = Math.random() * Math.PI;
-      group.add(peak);
+      const sx = 52 + rng() * 64;
+      const sy = 48 + rng() * 68;
+      const sz = 52 + rng() * 64;
+      const x = side * (142 + rng() * 58);
+      const y = sy * 0.40 - 6;
+      const z = -i * 28 + 30;
+      const ry = rng() * Math.PI;
+      this.mountainFarData.push({ x, y, z, sx, sy, sz, ry });
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      farItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.88, 1.12, 0.04) });
     }
+    this.farMountainsMesh = buildInstancedMesh(peakGeo, this.rockFarMat, farItems, { frustumCulled: false });
+    if (this.farMountainsMesh) group.add(this.farMountainsMesh);
+
     // Distant downtown skyline stepped glass towers straight ahead framing the vanishing point
     for (let i = 0; i < 20; i++) {
       const ang = -Math.PI * 0.85 + (i / 19) * Math.PI * 0.70;
@@ -205,38 +208,25 @@ export class HighwayWorld {
       tMesh.rotation.y = (i % 3 - 1) * 0.14;
       group.add(tMesh);
     }
+
+    // Extra instanced distant skyline blocks filling gaps cleanly on horizon (1 draw call!)
+    const skylineItems = [];
+    for (let i = 0; i < 28; i++) {
+      const ang = -Math.PI * 0.92 + (i / 27) * Math.PI * 0.84;
+      const dist = 242 + rng() * 34;
+      const tw = 10 + rng() * 14;
+      const th = 18 + rng() * 44;
+      const td = 10 + rng() * 12;
+      dummy.position.set(Math.cos(ang) * dist, -1.5, Math.sin(ang) * dist);
+      dummy.rotation.set(0, (rng() - 0.5) * 0.5, 0);
+      dummy.scale.set(tw, th, td);
+      dummy.updateMatrix();
+      skylineItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.78, 1.08, 0.05) });
+    }
+    const extraSkyline = buildInstancedMesh(this.propKit.geo.buildingLoGeo, this.archKit.facadeMats[0], skylineItems);
+    if (extraSkyline) group.add(extraSkyline);
+
     return group;
-  }
-
-  buildPalmTree() {
-    const tree = new THREE.Group();
-    const h = 6.4 + Math.random() * 2.8;
-    const lean = (Math.random() - 0.5) * 0.16;
-    const trunk = new THREE.Mesh(this.palmTrunkGeo, this.trunkMat);
-    trunk.scale.set(1, h, 1);
-    trunk.position.y = h * 0.5;
-    trunk.rotation.z = lean;
-    tree.add(trunk);
-
-    const crown = new THREE.Group();
-    crown.position.set(Math.sin(lean) * -h * 0.5, h - 0.08, 0);
-    for (let i = 0; i < 8; i++) {
-      const yaw = (i * Math.PI * 2) / 8 + Math.random() * 0.14;
-      const leaf = new THREE.Mesh(this.palmFrondGeo, i % 2 === 0 ? this.foliageMat : this.foliageAltMat);
-      leaf.rotation.y = yaw;
-      leaf.rotation.x = i % 2 === 0 ? -0.14 : 0.08;
-      const ls = 0.86 + Math.random() * 0.24;
-      leaf.scale.set(ls, ls, ls);
-      crown.add(leaf);
-    }
-    for (let c = 0; c < 3; c++) {
-      const nut = new THREE.Mesh(this.coconutGeo, this.coconutMat);
-      const a = (c / 3) * Math.PI * 2;
-      nut.position.set(Math.cos(a) * 0.2, -0.16, Math.sin(a) * 0.2);
-      crown.add(nut);
-    }
-    tree.add(crown);
-    return tree;
   }
 
   buildGantry(idx) {
@@ -274,6 +264,7 @@ export class HighwayWorld {
   }
 
   buildChunks() {
+    const pk = this.propKit;
     const deckGeo = new THREE.PlaneGeometry(FULL_DECK_WIDTH, CHUNK_LEN);
     deckGeo.rotateX(-Math.PI / 2);
 
@@ -282,17 +273,36 @@ export class HighwayWorld {
 
     const barrierGeo = new THREE.BoxGeometry(0.76, 1.08, CHUNK_LEN);
     const railGeo = new THREE.BoxGeometry(0.18, 0.22, CHUNK_LEN);
-    const polePostGeo = new THREE.CylinderGeometry(0.10, 0.15, 7.6, 6);
-    const poleArmGeo = new THREE.BoxGeometry(2.6, 0.12, 0.14);
-    const lampBulbGeo = new THREE.BoxGeometry(0.72, 0.1, 0.28);
-    const reflectorGeo = new THREE.BoxGeometry(0.12, 0.04, 0.24);
-    const reflectorMat = new THREE.MeshBasicMaterial({ color: 0xffd066 });
-    const delineatorPostGeo = new THREE.BoxGeometry(0.10, 0.85, 0.06);
-    const delineatorTipGeo = new THREE.BoxGeometry(0.12, 0.18, 0.08);
-    const delineatorTipMat = new THREE.MeshBasicMaterial({ color: 0xffe4a0 });
-    const shrubGeo = new THREE.DodecahedronGeometry(0.95, 0);
+    const dummy = this._tmpObj;
+
+    // Build shared chevron warning texture once
+    const cc = document.createElement('canvas');
+    cc.width = 128; cc.height = 64;
+    const cctx = cc.getContext('2d');
+    cctx.fillStyle = '#ffbe0b';
+    cctx.fillRect(0, 0, 128, 64);
+    cctx.fillStyle = '#161a22';
+    for (let cx = -16; cx < 128; cx += 36) {
+      cctx.beginPath();
+      cctx.moveTo(cx, 0);
+      cctx.lineTo(cx + 18, 0);
+      cctx.lineTo(cx + 34, 32);
+      cctx.lineTo(cx + 18, 64);
+      cctx.lineTo(cx, 64);
+      cctx.lineTo(cx + 16, 32);
+      cctx.closePath();
+      cctx.fill();
+    }
+    this.chevronTex = new THREE.CanvasTexture(cc);
+    this.chevronTex.colorSpace = THREE.SRGBColorSpace;
+    const chevBoardMat = new THREE.MeshBasicMaterial({ map: this.chevronTex });
+    const chevPostGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6);
+    const chevBoardGeo = new THREE.BoxGeometry(1.45, 0.72, 0.08);
+
+    const edgeClearX = FULL_DECK_WIDTH * 0.5; // 9.0m road+shoulder edge (roads 100% clear)
 
     for (let i = 0; i < CHUNK_COUNT; i++) {
+      const rng = createRng(5000 + i * 7919);
       const chunk = new THREE.Group();
       chunk.position.z = -i * CHUNK_LEN + CHUNK_LEN * 0.5;
 
@@ -305,8 +315,11 @@ export class HighwayWorld {
       ground.receiveShadow = true;
       chunk.add(ground);
 
+      // Barriers & guardrails + instanced delineators
+      const delPostItems = [];
+      const delTipItems = [];
       for (const side of [-1, 1]) {
-        const bx = side * (FULL_DECK_WIDTH * 0.5 + 0.38);
+        const bx = side * (edgeClearX + 0.38);
         const barrier = new THREE.Mesh(barrierGeo, this.barrierMat);
         barrier.position.set(bx, 0.54, 0);
         barrier.receiveShadow = true;
@@ -318,30 +331,39 @@ export class HighwayWorld {
         chunk.add(rail);
 
         for (let dz = -25; dz <= 25; dz += 10) {
-          const dPost = new THREE.Mesh(delineatorPostGeo, this.poleMat);
-          dPost.position.set(bx - side * 0.30, 1.04, dz);
-          chunk.add(dPost);
+          dummy.position.set(bx - side * 0.30, 1.04, dz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          delPostItems.push({ matrix: dummy.matrix.clone() });
 
-          const dTip = new THREE.Mesh(delineatorTipGeo, delineatorTipMat);
-          dTip.position.set(bx - side * 0.32, 1.40, dz);
-          chunk.add(dTip);
+          dummy.position.set(bx - side * 0.32, 1.40, dz);
+          dummy.updateMatrix();
+          delTipItems.push({ matrix: dummy.matrix.clone() });
         }
       }
+      const delPostsMesh = buildInstancedMesh(pk.geo.delineatorPostGeo, pk.mat.poleMat, delPostItems);
+      const delTipsMesh = buildInstancedMesh(pk.geo.delineatorTipGeo, pk.mat.delineatorTipMat, delTipItems);
+      if (delPostsMesh) chunk.add(delPostsMesh);
+      if (delTipsMesh) chunk.add(delTipsMesh);
 
+      // Instanced streetlight poles (merged post+arm) & bulbs (halo sprites stay shared)
+      const lampPoleItems = [];
+      const lampBulbItems = [];
       for (const lz of [-20, 0, 20]) {
         for (const side of [-1, 1]) {
-          const px = side * (FULL_DECK_WIDTH * 0.5 + 0.94);
-          const post = new THREE.Mesh(polePostGeo, this.poleMat);
-          post.position.set(px, 3.8, lz);
-          chunk.add(post);
+          const px = side * (edgeClearX + 0.94);
+          dummy.position.set(px, 0, lz);
+          // lampPoleGeo arm extends along +X, so rotate PI when on right side to point inward
+          dummy.rotation.set(0, side > 0 ? Math.PI : 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          lampPoleItems.push({ matrix: dummy.matrix.clone() });
 
-          const arm = new THREE.Mesh(poleArmGeo, this.poleMat);
-          arm.position.set(px - side * 1.25, 7.55, lz);
-          chunk.add(arm);
-
-          const bulb = new THREE.Mesh(lampBulbGeo, this.bulbMat);
-          bulb.position.set(px - side * 2.2, 7.45, lz);
-          chunk.add(bulb);
+          dummy.position.set(px - side * 2.2, 7.45, lz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          lampBulbItems.push({ matrix: dummy.matrix.clone() });
 
           const halo = new THREE.Sprite(this.sharedLampHaloMat);
           halo.position.set(px - side * 2.2, 7.35, lz);
@@ -349,45 +371,145 @@ export class HighwayWorld {
           chunk.add(halo);
         }
       }
+      const lampPolesMesh = buildInstancedMesh(pk.geo.lampPoleGeo, pk.mat.poleMat, lampPoleItems);
+      const lampBulbsMesh = buildInstancedMesh(pk.geo.lampBulbGeo, pk.mat.bulbMat, lampBulbItems);
+      if (lampPolesMesh) chunk.add(lampPolesMesh);
+      if (lampBulbsMesh) chunk.add(lampBulbsMesh);
 
+      // Instanced cat's-eye lane reflectors
+      const refItems = [];
       for (let d = 0; d < 3; d++) {
         const dx = (LANE_CENTERS[d] + LANE_WIDTH * 0.5);
         for (let rz = -24; rz <= 24; rz += 12) {
-          const ref = new THREE.Mesh(reflectorGeo, reflectorMat);
-          ref.position.set(dx, 0.025, rz);
-          chunk.add(ref);
+          dummy.position.set(dx, 0.025, rz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          refItems.push({ matrix: dummy.matrix.clone() });
         }
       }
+      const refMesh = buildInstancedMesh(pk.geo.reflectorGeo, pk.mat.reflectorMat, refItems);
+      if (refMesh) chunk.add(refMesh);
 
-      for (const side of [-1, 1]) {
-        for (let t = 0; t < 3; t++) {
-          const palm = this.buildPalmTree();
-          palm.position.set(
-            side * (FULL_DECK_WIDTH * 0.5 + 4.4 + Math.random() * 5.0),
-            0,
-            -22 + t * 20 + (Math.random() - 0.5) * 6
-          );
-          chunk.add(palm);
+      // GPU-instanced Palm Trees (interleaved L/R so potato/low density stays symmetric!)
+      const palmTrunkItems = [];
+      const palmCrownItems = [];
+      const propShadowItems = [];
+      for (let t = 0; t < 5; t++) {
+        for (const side of [-1, 1]) {
+          const isBack = t >= 3;
+          const h = isBack ? (5.8 + rng() * 4.2) : (6.4 + rng() * 2.8);
+          const lean = (rng() - 0.5) * 0.18;
+          const yaw = rng() * Math.PI * 2;
+          const x = side * (edgeClearX + (isBack ? 11.5 + rng() * 14.0 : 4.2 + rng() * 4.8));
+          const z = isBack ? (-26 + (t - 3) * 28 + (rng() - 0.5) * 10) : (-22 + t * 20 + (rng() - 0.5) * 6);
+          const tint = makeTint(rng, 0.80, 1.16, 0.08);
 
-          const shrub = new THREE.Mesh(shrubGeo, t % 2 === 0 ? this.foliageMat : this.foliageAltMat);
-          const sc = 0.72 + Math.random() * 0.65;
-          shrub.scale.set(sc * 1.35, sc * 0.78, sc * 1.55);
-          shrub.position.set(side * (FULL_DECK_WIDTH * 0.5 + 2.5 + Math.random() * 2.0), 0.36, -18 + t * 20 + (Math.random() - 0.5) * 5);
-          chunk.add(shrub);
+          dummy.position.set(x, -0.04, z);
+          dummy.rotation.set(0, 0, lean);
+          dummy.scale.set(1, h, 1);
+          dummy.updateMatrix();
+          palmTrunkItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.85, 1.1, 0.05) });
+
+          // Crown sits directly at the top of the leaning trunk
+          const crownScale = (0.88 + rng() * 0.28) * (isBack ? 1.08 : 1.0);
+          dummy.position.set(x - Math.sin(lean) * h, h * Math.cos(lean) - 0.14, z);
+          dummy.rotation.set(0, yaw, lean * 0.65);
+          dummy.scale.set(crownScale, crownScale, crownScale);
+          dummy.updateMatrix();
+          palmCrownItems.push({ matrix: dummy.matrix.clone(), color: tint });
+
+          dummy.position.set(x, -0.025, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(5.4 * crownScale, 1, 5.4 * crownScale);
+          dummy.updateMatrix();
+          propShadowItems.push({ matrix: dummy.matrix.clone() });
         }
       }
+      const palmTrunksMesh = buildInstancedMesh(pk.geo.palmTrunkGeo, pk.mat.trunkMat, palmTrunkItems, { castShadow: true });
+      const palmCrownsHiMesh = buildInstancedMesh(pk.geo.palmCrownHiGeo, pk.mat.palmLeafMat, palmCrownItems, { castShadow: true });
+      const palmCrownsLoMesh = buildInstancedMesh(pk.geo.palmCrownLoGeo, pk.mat.palmLeafMat, palmCrownItems);
+      if (palmTrunksMesh) chunk.add(palmTrunksMesh);
+      if (palmCrownsHiMesh) chunk.add(palmCrownsHiMesh);
+      if (palmCrownsLoMesh) { palmCrownsLoMesh.visible = false; chunk.add(palmCrownsLoMesh); }
+
+      // GPU-instanced Roadside Shrubs (interleaved L/R, 1 draw call/chunk)
+      const shrubItems = [];
+      for (let s = 0; s < 5; s++) {
+        for (const side of [-1, 1]) {
+          const sc = 0.72 + rng() * 0.72;
+          const x = side * (edgeClearX + 2.5 + rng() * 9.5);
+          const z = -25 + s * 12.5 + (rng() - 0.5) * 6;
+          dummy.position.set(x, -0.04, z);
+          dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          dummy.scale.set(sc * (0.9 + rng() * 0.45), sc * (0.8 + rng() * 0.4), sc * (0.9 + rng() * 0.45));
+          dummy.updateMatrix();
+          shrubItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.78, 1.16, 0.08) });
+
+          dummy.position.set(x, -0.025, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(2.9 * sc, 1, 2.9 * sc);
+          dummy.updateMatrix();
+          propShadowItems.push({ matrix: dummy.matrix.clone() });
+        }
+      }
+      const shrubsMesh = buildInstancedMesh(pk.geo.shrubHiGeo, pk.mat.shrubMat, shrubItems, { castShadow: true });
+      if (shrubsMesh) chunk.add(shrubsMesh);
+
+      // GPU-instanced Grass Blade Tufts (interleaved L/R, auto-disabled on Potato!)
+      const grassItems = [];
+      for (let g = 0; g < 14; g++) {
+        for (const side of [-1, 1]) {
+          const sc = 0.65 + rng() * 0.75;
+          const x = side * (edgeClearX + 2.1 + rng() * 19.0);
+          const z = -28 + rng() * 56;
+          dummy.position.set(x, -0.05, z);
+          dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          dummy.scale.set(sc, sc * (0.75 + rng() * 0.65), sc);
+          dummy.updateMatrix();
+          grassItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.78, 1.18, 0.09) });
+        }
+      }
+      const grassMesh = buildInstancedMesh(pk.geo.grassTuftHiGeo, pk.mat.grassMat, grassItems);
+      if (grassMesh) chunk.add(grassMesh);
+
+      // GPU-instanced Boulders / Rocks flanking highway outskirts (interleaved L/R, |x| > 15m)
+      const rockItems = [];
+      for (let r = 0; r < 5; r++) {
+        for (const side of [-1, 1]) {
+          const sc = 0.65 + rng() * 1.45;
+          const x = side * (edgeClearX + 7.5 + rng() * 28.0);
+          const z = -26 + rng() * 52;
+          dummy.position.set(x, -0.08, z);
+          dummy.rotation.set((rng() - 0.5) * 0.3, rng() * Math.PI * 2, (rng() - 0.5) * 0.3);
+          dummy.scale.set(sc * (0.9 + rng() * 0.6), sc * (0.55 + rng() * 0.5), sc * (0.9 + rng() * 0.5));
+          dummy.updateMatrix();
+          rockItems.push({ matrix: dummy.matrix.clone(), color: makeTint(rng, 0.76, 1.14, 0.07) });
+
+          dummy.position.set(x, -0.025, z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(3.4 * sc, 1, 3.4 * sc);
+          dummy.updateMatrix();
+          propShadowItems.push({ matrix: dummy.matrix.clone() });
+        }
+      }
+      const rocksMesh = buildInstancedMesh(pk.geo.rockHiGeo, pk.mat.rockMat, rockItems, { castShadow: true });
+      if (rocksMesh) chunk.add(rocksMesh);
+
+      const propShadowMesh = buildInstancedMesh(pk.geo.contactShadowGeo, pk.mat.contactShadowMat, propShadowItems);
+      if (propShadowMesh) chunk.add(propShadowMesh);
 
       // 6 genuinely distinct modern architectural skyscraper styles flanking the highway!
       for (const side of [-1, 1]) {
         for (let b = 0; b < 2; b++) {
-          const bw = 11 + Math.random() * 11;
-          const bh = 16 + Math.random() * 50;
-          const bd = 12 + Math.random() * 12;
+          const bw = 11 + rng() * 11;
+          const bh = 16 + rng() * 50;
+          const bd = 12 + rng() * 12;
           const variant = (i * 3 + b * 2 + (side > 0 ? 1 : 0)) % 6;
           const archStyle = (i * 2 + b + (side > 0 ? 3 : 0)) % 6;
           const bGroup = this.archKit.buildBuilding(bw, bh, bd, variant, archStyle);
-          const bx = side * (FULL_DECK_WIDTH * 0.5 + 18 + Math.random() * 18);
-          const bz = -16 + b * 32 + (Math.random() - 0.5) * 5;
+          const bx = side * (edgeClearX + 18 + rng() * 18);
+          const bz = -16 + b * 32 + (rng() - 0.5) * 5;
           bGroup.position.set(bx, -0.1, bz);
           chunk.add(bGroup);
         }
@@ -399,72 +521,107 @@ export class HighwayWorld {
         chunk.add(gantry);
       }
 
-      // Lightweight roadside props: striped safety cones & yellow/black chevron hazard sign!
+      // Instanced roadside safety cones + chevron sign on alternating chunks
+      let conesMesh = null;
+      let coneBandsMesh = null;
       if (i % 2 === 0) {
-        const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5a18, roughness: 0.65 });
-        const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        const coneGeo = new THREE.ConeGeometry(0.22, 0.62, 6);
-        const bandGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.12, 6);
         const side = (i % 4 === 0) ? 1 : -1;
-        const baseX = side * (FULL_DECK_WIDTH * 0.5 + 1.4);
+        const baseX = side * (edgeClearX + 1.4);
+        const coneItems = [];
         for (let c = 0; c < 3; c++) {
-          const cg = new THREE.Group();
-          const cone = new THREE.Mesh(coneGeo, coneMat);
-          cone.position.y = 0.31;
-          const band = new THREE.Mesh(bandGeo, stripeMat);
-          band.position.y = 0.34;
-          cg.add(cone, band);
-          cg.position.set(baseX, 0, -14 + c * 3.4);
-          chunk.add(cg);
+          dummy.position.set(baseX, 0, -14 + c * 3.4);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          coneItems.push({ matrix: dummy.matrix.clone() });
         }
+        conesMesh = buildInstancedMesh(pk.geo.coneBodyGeo, pk.mat.coneMat, coneItems);
+        coneBandsMesh = buildInstancedMesh(pk.geo.coneBandGeo, pk.mat.coneBandMat, coneItems);
+        if (conesMesh) chunk.add(conesMesh);
+        if (coneBandsMesh) chunk.add(coneBandsMesh);
 
-        // Yellow/black chevron directional warning board on steel post
-        const chevPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), this.poleMat);
+        const chevPost = new THREE.Mesh(chevPostGeo, this.poleMat);
         chevPost.position.set(baseX + side * 0.45, 1.1, -2.5);
         chunk.add(chevPost);
-        if (!this.chevronTex) {
-          const cc = document.createElement('canvas');
-          cc.width = 128; cc.height = 64;
-          const cctx = cc.getContext('2d');
-          cctx.fillStyle = '#ffbe0b';
-          cctx.fillRect(0, 0, 128, 64);
-          cctx.fillStyle = '#161a22';
-          for (let cx = -16; cx < 128; cx += 36) {
-            cctx.beginPath();
-            cctx.moveTo(cx, 0);
-            cctx.lineTo(cx + 18, 0);
-            cctx.lineTo(cx + 34, 32);
-            cctx.lineTo(cx + 18, 64);
-            cctx.lineTo(cx, 64);
-            cctx.lineTo(cx + 16, 32);
-            cctx.closePath();
-            cctx.fill();
-          }
-          this.chevronTex = new THREE.CanvasTexture(cc);
-          this.chevronTex.colorSpace = THREE.SRGBColorSpace;
-        }
-        const chevBoard = new THREE.Mesh(
-          new THREE.BoxGeometry(1.45, 0.72, 0.08),
-          new THREE.MeshBasicMaterial({ map: this.chevronTex })
-        );
+        const chevBoard = new THREE.Mesh(chevBoardGeo, chevBoardMat);
         chevBoard.position.set(baseX + side * 0.45, 2.15, -2.5);
         chevBoard.rotation.y = side * -0.18;
         chunk.add(chevBoard);
       }
+
+      this.chunkInstMeta.push({
+        chunk,
+        palmTrunksMesh,
+        palmTrunksBase: palmTrunkItems.length,
+        palmCrownsHiMesh,
+        palmCrownsLoMesh,
+        palmCrownsBase: palmCrownItems.length,
+        shrubsMesh,
+        shrubsBase: shrubItems.length,
+        grassMesh,
+        grassBase: grassItems.length,
+        rocksMesh,
+        rocksBase: rockItems.length,
+        conesMesh,
+        coneBandsMesh
+      });
 
       this.scene.add(chunk);
       this.chunks.push(chunk);
     }
   }
 
+  _updateChunkLOD() {
+    const q = INSTANCING_QUALITY[this.quality] || INSTANCING_QUALITY.medium;
+    const lodCutZ = -(115 * q.lodMult);
+    const hidePropZ = -(195 * q.distMult);
+
+    for (let i = 0; i < this.chunkInstMeta.length; i++) {
+      const m = this.chunkInstMeta[i];
+      const z = m.chunk.position.z;
+      const isNear = z > lodCutZ;
+      const isMid = z > hidePropZ;
+
+      const palmCnt = Math.max(1, Math.floor(m.palmTrunksBase * q.density));
+      if (m.palmTrunksMesh) {
+        m.palmTrunksMesh.count = palmCnt;
+        m.palmTrunksMesh.visible = true;
+      }
+      if (m.palmCrownsHiMesh && m.palmCrownsLoMesh) {
+        m.palmCrownsHiMesh.count = palmCnt;
+        m.palmCrownsLoMesh.count = palmCnt;
+        m.palmCrownsHiMesh.visible = isNear;
+        m.palmCrownsLoMesh.visible = !isNear;
+      }
+      if (m.shrubsMesh) {
+        m.shrubsMesh.count = Math.max(1, Math.floor(m.shrubsBase * q.density));
+        m.shrubsMesh.visible = isMid;
+      }
+      if (m.grassMesh) {
+        m.grassMesh.count = Math.max(1, Math.floor(m.grassBase * q.density));
+        m.grassMesh.visible = q.grassEnabled && isNear;
+      }
+      if (m.rocksMesh) {
+        m.rocksMesh.count = Math.max(1, Math.floor(m.rocksBase * q.rockDensity));
+        m.rocksMesh.visible = isMid;
+      }
+      if (m.conesMesh && m.coneBandsMesh) {
+        m.conesMesh.visible = isNear;
+        m.coneBandsMesh.visible = isNear;
+      }
+    }
+  }
+
   setQuality(quality = 'medium') {
     this.quality = quality;
     const isPotato = quality === 'potato';
-    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.42, isPotato ? 0.0 : 0.42);
+    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.56, isPotato ? 0.0 : 0.56);
     this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.55, isPotato ? 0.0 : 0.55);
     this.groundMat.normalScale.set(isPotato ? 0.0 : 0.24, isPotato ? 0.0 : 0.24);
     this.rockMat.normalScale.set(isPotato ? 0.0 : 0.75, isPotato ? 0.0 : 0.75);
     this.poleMat.normalScale.set(isPotato ? 0.0 : 0.28, isPotato ? 0.0 : 0.28);
+    this.propKit.setQuality(quality);
+    this._updateChunkLOD();
     if (isPotato && this._envRT) {
       this.scene.environment = null;
     } else if (!isPotato && this._envRT) {
@@ -511,6 +668,7 @@ export class HighwayWorld {
     // Environment-matched terrain, mountain, foliage & skyline tints
     this.roadMat.color.setHex(cfg.roadTint);
     this.groundMat.color.setHex(cfg.grassTint);
+    this.propKit.setEnvironment(cfg.id);
     if (isDesert) {
       this.rockMat.color.setHex(0xb8663a);
       this.rockFarMat.color.setHex(0xd48e5e);
@@ -549,7 +707,8 @@ export class HighwayWorld {
   }
 
   /**
-   * Advances road chunks seamlessly behind the player and drifts GLSL sky clouds.
+   * Advances road chunks seamlessly behind the player, updates instanced LODs,
+   * scrolls parallax mountain instances, and drifts GLSL sky clouds.
    */
   update(distanceMoved) {
     this.skyTime += 0.016;
@@ -563,11 +722,25 @@ export class HighwayWorld {
         chunk.position.z -= TOTAL_SPAN;
       }
     }
-    for (const peak of this.mountainGroup.children) {
-      if (peak.position.z > -150) {
-        peak.position.z += distanceMoved * 0.10;
-        if (peak.position.z > 80) peak.position.z -= 396;
+    this._updateChunkLOD();
+
+    // Update GPU-instanced near & far mountain parallax (zero GC!)
+    const dummy = this._tmpObj;
+    const scrollLayer = (data, mesh) => {
+      if (!mesh || !data) return;
+      for (let i = 0; i < data.length; i++) {
+        const p = data[i];
+        p.z += distanceMoved * 0.10;
+        if (p.z > 80) p.z -= 396;
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(0, p.ry, 0);
+        dummy.scale.set(p.sx, p.sy, p.sz);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
       }
-    }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    scrollLayer(this.mountainNearData, this.nearMountainsMesh);
+    scrollLayer(this.mountainFarData, this.farMountainsMesh);
   }
 }
