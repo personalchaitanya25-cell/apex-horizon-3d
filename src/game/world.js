@@ -8,9 +8,10 @@ import {
   createGlowTexture,
   createGantrySignTexture
 } from './textures.js';
-import { createSkyShaderMaterial, syncSkyUniforms } from './shaders.js';
+import { createSkyShaderMaterial, syncSkyUniforms, enhanceWetRoadMaterial, syncWetRoadUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
 import { getPBRKit } from './pbrKit.js';
+import { createNoiseTerrainTextures } from './noise.js';
 import {
   getInstancedPropKit,
   buildInstancedMesh,
@@ -56,31 +57,43 @@ export class HighwayWorld {
       map: this.roadTexturesOneWay.colorMap,
       roughnessMap: this.roadTexturesOneWay.roughMap,
       normalMap: this.roadTexturesOneWay.normalMap,
-      normalScale: new THREE.Vector2(0.56, 0.56),
-      roughness: 0.95,
-      metalness: 0.03,
-      envMapIntensity: 0.76,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughness: 1.0,
+      metalness: 0.04,
+      envMapIntensity: 0.95,
       color: 0xe6eaf2
     });
     this.roadMat.map.repeat.set(1, 3);
     this.roadMat.roughnessMap.repeat.set(1, 3);
     this.roadMat.normalMap.repeat.set(1, 3);
+    this.roadTexturesOneWay.wetMap.repeat.set(1, 3);
+    this.roadTexturesTwoWay.wetMap.repeat.set(1, 3);
+    this._wetScrollZ = 0;
+    enhanceWetRoadMaterial(this.roadMat, {
+      wetMap: this.roadTexturesOneWay.wetMap,
+      wetStrength: 0.86,
+      isSunset: true,
+      lampSpacing: 30.0,
+      hasSideBuildings: true
+    });
 
     const pbr = getPBRKit();
+    const terrainNoiseMaps = createNoiseTerrainTextures();
+    terrainNoiseMaps.normalMap.repeat.set(14, 4);
     this.barrierMat = new THREE.MeshStandardMaterial({
       map: this.barrierTex,
       normalMap: pbr.concreteNormalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.82, 0.82),
       roughnessMap: pbr.concreteRoughMap,
-      roughness: 0.78,
-      metalness: 0.08,
+      roughness: 1.0,
+      metalness: 0.0,
       color: 0xf0f3f7
     });
 
     this.groundMat = new THREE.MeshStandardMaterial({
       map: this.terrainTex,
-      normalMap: pbr.concreteNormalMap,
-      normalScale: new THREE.Vector2(0.24, 0.24),
+      normalMap: terrainNoiseMaps.normalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
       color: 0xaab8a6,
       roughness: 0.92,
       metalness: 0.02
@@ -615,11 +628,12 @@ export class HighwayWorld {
   setQuality(quality = 'medium') {
     this.quality = quality;
     const isPotato = quality === 'potato';
-    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.56, isPotato ? 0.0 : 0.56);
-    this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.55, isPotato ? 0.0 : 0.55);
-    this.groundMat.normalScale.set(isPotato ? 0.0 : 0.24, isPotato ? 0.0 : 0.24);
+    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.82, isPotato ? 0.0 : 0.82);
+    this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.82, isPotato ? 0.0 : 0.82);
+    this.groundMat.normalScale.set(isPotato ? 0.0 : 0.62, isPotato ? 0.0 : 0.62);
     this.rockMat.normalScale.set(isPotato ? 0.0 : 0.75, isPotato ? 0.0 : 0.75);
     this.poleMat.normalScale.set(isPotato ? 0.0 : 0.28, isPotato ? 0.0 : 0.28);
+    syncWetRoadUniforms(this.roadMat, ENVIRONMENTS[this.envId] || ENVIRONMENTS.sunset, quality);
     this.propKit.setQuality(quality);
     this._updateChunkLOD();
     if (isPotato && this._envRT) {
@@ -638,6 +652,9 @@ export class HighwayWorld {
     this.roadMat.map.repeat.set(1, 3);
     this.roadMat.roughnessMap.repeat.set(1, 3);
     this.roadMat.normalMap.repeat.set(1, 3);
+    if (this.roadMat.userData?.wetUniforms) {
+      this.roadMat.userData.wetUniforms.uWetMap.value = set.wetMap;
+    }
     this.roadMat.needsUpdate = true;
   }
 
@@ -650,6 +667,7 @@ export class HighwayWorld {
 
     // Update GLSL sky dome uniforms + equirectangular PMREM reflection map (skipped on Potato!)
     syncSkyUniforms(this.skyMat, cfg);
+    syncWetRoadUniforms(this.roadMat, cfg, this.quality);
     if (this.quality !== 'potato') {
       const skyTex = createSkyTexture(cfg);
       const envRT = this.pmrem.fromEquirectangular(skyTex);
@@ -714,6 +732,14 @@ export class HighwayWorld {
     this.skyTime += 0.016;
     if (this.skyMat?.uniforms?.uTime) {
       this.skyMat.uniforms.uTime.value = this.skyTime;
+    }
+    const wu = this.roadMat?.userData?.wetUniforms;
+    if (wu) {
+      wu.uWetTime.value = this.skyTime;
+      if (distanceMoved) {
+        this._wetScrollZ = (this._wetScrollZ + distanceMoved) % 180;
+        wu.uWetScrollZ.value = this._wetScrollZ;
+      }
     }
     if (!distanceMoved) return;
     for (const chunk of this.chunks) {

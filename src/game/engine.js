@@ -18,6 +18,7 @@ import { PoliceChaseController } from './policeEngine.js';
 import { CrashDerbyController } from './derbyEngine.js';
 import { DisasterEscapeController } from './disasterEngine.js';
 import { MegaRampStuntsController } from './stuntsEngine.js';
+import { LightweightSSAOPass } from './ssaoPass.js';
 
 const STATE = {
   MENU: 'menu',
@@ -77,16 +78,21 @@ export class GameEngine {
     this.lights.dir.castShadow = true;
     this.lights.dir.shadow.mapSize.set(1024, 1024);
     this.lights.dir.shadow.camera.near = 2;
-    this.lights.dir.shadow.camera.far = 110;
-    const d = 24;
+    this.lights.dir.shadow.camera.far = 145;
+    const d = 38;
     this.lights.dir.shadow.camera.left = -d;
     this.lights.dir.shadow.camera.right = d;
     this.lights.dir.shadow.camera.top = d;
     this.lights.dir.shadow.camera.bottom = -d;
-    this.lights.dir.shadow.bias = -0.0008;
+    this.lights.dir.shadow.bias = -0.00045;
+    this.lights.dir.shadow.normalBias = 0.045;
+    this.lights.dir.shadow.radius = 2.8;
 
     this.lights.fill.position.set(-20, 14, 24);
-    this.scene.add(this.lights.hemi, this.lights.dir, this.lights.fill);
+    this.scene.add(this.lights.hemi, this.lights.dir, this.lights.dir.target, this.lights.fill);
+
+    // Lightweight Depth-Aware Screen-Space Ambient Occlusion pass (single scene render!)
+    this.ssaoPass = new LightweightSSAOPass(this.renderer);
 
     // Endless highway world, Circuit Race, Open World & 4 Arcade Action Mode controllers
     this.world = new HighwayWorld(this.scene, this.renderer);
@@ -239,6 +245,26 @@ export class GameEngine {
     const nativeDpr = window.devicePixelRatio || 1;
     this.isPotato = q === 'potato';
 
+    const setShadowBounds = (size, dist, far, radius, bias, normalBias) => {
+      const sh = this.lights.dir.shadow;
+      sh.camera.left = -dist;
+      sh.camera.right = dist;
+      sh.camera.top = dist;
+      sh.camera.bottom = -dist;
+      sh.camera.far = far;
+      sh.camera.updateProjectionMatrix();
+      sh.radius = radius;
+      sh.bias = bias;
+      sh.normalBias = normalBias;
+      if (sh.mapSize.x !== size) {
+        sh.mapSize.set(size, size);
+        if (sh.map) {
+          sh.map.dispose();
+          sh.map = null;
+        }
+      }
+    };
+
     if (q === 'potato') {
       this.maxTargetDpr = 0.82;
       this.adaptiveDpr = 0.82;
@@ -250,9 +276,10 @@ export class GameEngine {
       this.maxTargetDpr = 1.0;
       this.adaptiveDpr = 1.0;
       this.renderer.setPixelRatio(1.0);
-      this.renderer.shadowMap.enabled = false;
+      this.renderer.shadowMap.enabled = true;
       this.camera.far = 420;
       this.camera.updateProjectionMatrix();
+      setShadowBounds(512, 26, 120, 2.0, -0.0006, 0.06);
     } else if (q === 'high') {
       this.maxTargetDpr = Math.min(nativeDpr, 2.0);
       this.adaptiveDpr = this.maxTargetDpr;
@@ -260,13 +287,7 @@ export class GameEngine {
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 480;
       this.camera.updateProjectionMatrix();
-      if (this.lights.dir.shadow.mapSize.x !== 2048) {
-        this.lights.dir.shadow.mapSize.set(2048, 2048);
-        if (this.lights.dir.shadow.map) {
-          this.lights.dir.shadow.map.dispose();
-          this.lights.dir.shadow.map = null;
-        }
-      }
+      setShadowBounds(2048, 46, 155, 3.2, -0.0004, 0.045);
     } else {
       this.maxTargetDpr = Math.min(nativeDpr, 1.5);
       this.adaptiveDpr = this.maxTargetDpr;
@@ -274,17 +295,14 @@ export class GameEngine {
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 420;
       this.camera.updateProjectionMatrix();
-      if (this.lights.dir.shadow.mapSize.x !== 1024) {
-        this.lights.dir.shadow.mapSize.set(1024, 1024);
-        if (this.lights.dir.shadow.map) {
-          this.lights.dir.shadow.map.dispose();
-          this.lights.dir.shadow.map = null;
-        }
-      }
+      setShadowBounds(1024, 36, 140, 2.8, -0.00045, 0.05);
     }
+    this.ssaoPass?.setQuality(q);
+    this._syncFakeShadowVisibility();
 
     const envId = s.environment || 'sunset';
     const envCfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
+    this.ssaoPass?.setEnvironment(envId);
     this.world.setQuality?.(q);
     this.race.circuit.setQuality?.(q);
     if (this.openWorld.instancedProps) {
@@ -301,8 +319,29 @@ export class GameEngine {
     this.sound.setConfig(s.sfx !== false, s.volume ?? 0.75);
   }
 
+  _syncFakeShadowVisibility() {
+    const useFake = !this.renderer.shadowMap.enabled;
+    this.scene.traverse((obj) => {
+      if (obj.userData?.isFakeShadow) obj.visible = useFake;
+    });
+  }
+
+  renderFrame() {
+    this._fakeShadowSyncTimer = (this._fakeShadowSyncTimer || 0) - 0.016;
+    if (this._fakeShadowSyncTimer <= 0) {
+      this._fakeShadowSyncTimer = 0.5;
+      this._syncFakeShadowVisibility();
+    }
+    if (this.ssaoPass) {
+      this.ssaoPass.render(this.scene, this.camera);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   setEnvironment(envId) {
     const envCfg = ENVIRONMENTS[envId] || ENVIRONMENTS.sunset;
+    this.ssaoPass?.setEnvironment(envId);
     this.world.setEnvironment(envId, this.lights);
     if (envCfg.dirPos) {
       this.lights.dir.position.set(...envCfg.dirPos);
@@ -840,6 +879,12 @@ export class GameEngine {
 
     // Advance endless highway
     this.world.update(moved);
+    const wu = this.world.roadMat?.userData?.wetUniforms;
+    if (wu) {
+      wu.uWetCarPos.value.set(this.playerX, 0, 0);
+      wu.uWetCarFwd.value.set(0, -1);
+      wu.uWetCarBrake.value = this.input.brake ? 1.0 : 0.0;
+    }
 
     // Traffic wave spawning
     const difficulty = Math.min(1, this.distanceM / 4500);
@@ -1122,47 +1167,47 @@ export class GameEngine {
     if (this.state === STATE.RACE) {
       this.race.update(dt, this.time);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.OPENWORLD) {
       this.openWorld.update(dt);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.POLICE) {
       this.police.update(dt);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.DERBY) {
       this.derby.update(dt);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.DISASTER) {
       this.disaster.update(dt);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.STUNTS) {
       this.stunts.update(dt);
       this.updateParticles(dt);
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
     if (this.state === STATE.PAUSED && this.resumeState !== STATE.PLAYING) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
       return;
     }
 
@@ -1188,6 +1233,6 @@ export class GameEngine {
     this.lights.dir.target.position.set(this.playerX, 0, -10);
     this.lights.dir.target.updateMatrixWorld();
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
   }
 }

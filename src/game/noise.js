@@ -163,19 +163,20 @@ export function createNoiseTerrainTextures() {
   }
   ctx.putImageData(img, 0, 0);
 
-  // Derive lightweight normal map from Simplex heightfield
+  // Derive crisp tangent-space normal map from Simplex heightfield + stratified grain
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
     const yp = (y + 1) % size;
     for (let x = 0; x < size; x++) {
       const xm = (x - 1 + size) % size;
       const xp = (x + 1) % size;
-      const dx = (heights[y * size + xp] - heights[y * size + xm]) * 2.8;
-      const dy = (heights[yp * size + x] - heights[ym * size + x]) * 2.8;
-      const len = Math.hypot(dx, dy, 1);
+      const dx = (heights[y * size + xp] - heights[y * size + xm]) * 5.6;
+      const dy = (heights[yp * size + x] - heights[ym * size + x]) * 5.6;
+      const strata = Math.sin(y * 0.42 + heights[y * size + x] * 6.0) * 0.14;
+      const len = Math.hypot(dx, dy + strata, 1);
       const idx = (y * size + x) * 4;
       nd[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
-      nd[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+      nd[idx + 1] = Math.round(((-(dy + strata) / len) * 0.5 + 0.5) * 255);
       nd[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
       nd[idx + 3] = 255;
     }
@@ -187,11 +188,14 @@ export function createNoiseTerrainTextures() {
   colorMap.wrapS = THREE.RepeatWrapping;
   colorMap.wrapT = THREE.RepeatWrapping;
   colorMap.repeat.set(3, 3);
+  colorMap.anisotropy = 4;
 
   const normalMap = new THREE.CanvasTexture(nc);
+  normalMap.colorSpace = THREE.NoColorSpace;
   normalMap.wrapS = THREE.RepeatWrapping;
   normalMap.wrapT = THREE.RepeatWrapping;
   normalMap.repeat.set(3, 3);
+  normalMap.anisotropy = 4;
 
   // Matching organic roughness map (darker damp hollows slightly glossier, sandy/rocky crests matte!)
   const rc = document.createElement('canvas');

@@ -32,7 +32,7 @@ import {
 } from './textures.js';
 import { getPBRKit } from './pbrKit.js';
 import { createNoiseTerrainTextures } from './noise.js';
-import { createWaterShaderMaterial, syncWaterUniforms } from './shaders.js';
+import { createWaterShaderMaterial, syncWaterUniforms, enhanceWetRoadMaterial, syncWetRoadUniforms } from './shaders.js';
 import { createArchitectureKit } from './architecture.js';
 import { buildSportsCar } from './carBuilder.js';
 import { buildTrafficVehicle, buildParkedVehicle } from './trafficBuilder.js';
@@ -138,13 +138,32 @@ export class OpenWorldController {
     this.root.add(this.waterMesh);
 
     // Concrete seawall embankments + sunlit paver waterfront boardwalk promenades + harbor rails & glowing bollards
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a93a0, roughness: 0.78 });
-    const paverTex = createSidewalkTexture();
-    paverTex.repeat.set(3, 60);
-    const promenadeMat = new THREE.MeshStandardMaterial({ map: paverTex, color: 0xe6eaf0, roughness: 0.78 });
-    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x3b4454, metalness: 0.75, roughness: 0.35 });
+    const seawallPbr = getPBRKit();
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x8a93a0,
+      normalMap: seawallPbr.concreteNormalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: seawallPbr.concreteRoughMap,
+      roughness: 1.0,
+      metalness: 0.0
+    });
+    const promMaps = createSidewalkMaps();
+    promMaps.colorMap.repeat.set(3, 60);
+    promMaps.roughMap.repeat.set(3, 60);
+    promMaps.normalMap.repeat.set(3, 60);
+    const promenadeMat = new THREE.MeshStandardMaterial({
+      map: promMaps.colorMap,
+      roughnessMap: promMaps.roughMap,
+      normalMap: promMaps.normalMap,
+      normalScale: new THREE.Vector2(0.92, 0.92),
+      color: 0xe6eaf0,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 1.08
+    });
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0x3b4454, metalness: 0.88, roughness: 0.28, envMapIntensity: 1.75 });
     const bollardGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd584 });
-    const harborRailMat = new THREE.MeshStandardMaterial({ color: 0xc2ccd8, metalness: 0.78, roughness: 0.28 });
+    const harborRailMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.94, roughness: 0.20, envMapIntensity: 2.1 });
 
     this.propKit = getInstancedPropKit();
     const dummyB = new THREE.Object3D();
@@ -155,6 +174,7 @@ export class OpenWorldController {
       const bank = new THREE.Mesh(unitBox, wallMat);
       bank.scale.set(2.8, 2.8, 440);
       bank.position.set(sx, -1.1, 0);
+      bank.receiveShadow = true;
       this.root.add(bank);
 
       // Sunlit concrete paver boardwalk promenade along bayfront
@@ -168,6 +188,7 @@ export class OpenWorldController {
       const hRail = new THREE.Mesh(unitBox, harborRailMat);
       hRail.scale.set(0.14, 0.14, 420);
       hRail.position.set(sx + side * 1.1, 1.02, 0);
+      hRail.castShadow = true;
       this.root.add(hRail);
 
       // Collect waterfront bollard transforms for GPU instancing
@@ -185,18 +206,27 @@ export class OpenWorldController {
     if (bollardPostsMesh) this.root.add(bollardPostsMesh);
     if (bollardCapsMesh) this.root.add(bollardCapsMesh);
 
-    // 3) PBR City Roads with Sobel normalMap + Shortcut + Crosswalks + Arched Suspension Bridges
+    // 3) PBR City Roads with Sobel normalMap + Lightweight Wet Puddles & Reflections!
     const cityMaps = createCityRoadTextures();
+    this.wetRoadMats = [];
     this.roadMat = new THREE.MeshStandardMaterial({
       map: cityMaps.colorMap,
       roughnessMap: cityMaps.roughMap,
       normalMap: cityMaps.normalMap,
-      normalScale: new THREE.Vector2(0.62, 0.62),
-      roughness: 0.96,
-      metalness: 0.03,
-      envMapIntensity: 0.72,
-      color: 0xe6eaf2
+      normalScale: new THREE.Vector2(0.76, 0.76),
+      roughness: 1.0,
+      metalness: 0.04,
+      envMapIntensity: 0.92,
+      color: 0xe8ecf4
     });
+    enhanceWetRoadMaterial(this.roadMat, {
+      wetMap: cityMaps.wetMap,
+      wetStrength: 0.86,
+      isSunset: true,
+      lampSpacing: 32.0,
+      hasSideBuildings: true
+    });
+    this.wetRoadMats.push(this.roadMat);
 
     for (const seg of ROAD_SEGMENTS) {
       if (seg.kind === 'bridge') continue;
@@ -204,27 +234,39 @@ export class OpenWorldController {
       const dz = seg.z2 - seg.z1;
       const len = Math.hypot(dx, dz) + seg.hw * 1.4;
       const ang = Math.atan2(dx, dz);
+      const repY = Math.max(2, Math.round(len / 18));
 
       const texClone = cityMaps.colorMap.clone();
       texClone.needsUpdate = true;
-      texClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+      texClone.repeat.set(1, repY);
       const roughClone = cityMaps.roughMap.clone();
       roughClone.needsUpdate = true;
-      roughClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+      roughClone.repeat.set(1, repY);
       const normClone = cityMaps.normalMap.clone();
       normClone.needsUpdate = true;
-      normClone.repeat.set(1, Math.max(2, Math.round(len / 18)));
+      normClone.repeat.set(1, repY);
+      const wetClone = cityMaps.wetMap.clone();
+      wetClone.needsUpdate = true;
+      wetClone.repeat.set(1, repY);
 
       const mat = new THREE.MeshStandardMaterial({
         map: texClone,
         roughnessMap: roughClone,
         normalMap: normClone,
-        normalScale: new THREE.Vector2(0.62, 0.62),
-        roughness: 0.96,
-        metalness: 0.03,
-        envMapIntensity: 0.72,
-        color: seg.kind === 'highway' ? 0xdde3ed : 0xe4e9f2
+        normalScale: new THREE.Vector2(0.76, 0.76),
+        roughness: 1.0,
+        metalness: 0.04,
+        envMapIntensity: 0.92,
+        color: seg.kind === 'highway' ? 0xe0e6f0 : 0xe8ecf4
       });
+      enhanceWetRoadMaterial(mat, {
+        wetMap: wetClone,
+        wetStrength: 0.86,
+        isSunset: true,
+        lampSpacing: 32.0,
+        hasSideBuildings: seg.kind !== 'highway'
+      });
+      this.wetRoadMats.push(mat);
 
       const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(seg.hw * 2, len), mat);
       roadMesh.rotation.x = -Math.PI / 2;
@@ -234,13 +276,22 @@ export class OpenWorldController {
       this.root.add(roadMesh);
     }
 
-    // Matching dark asphalt intersection patches + crisp 4-way zebra crosswalks
+    // Matching wet asphalt intersection patches + crisp 4-way zebra crosswalks
     const asphaltPlain = new THREE.MeshStandardMaterial({
-      color: 0x232831,
-      roughness: 0.80,
-      metalness: 0.06,
-      envMapIntensity: 0.95
+      color: 0x313640,
+      roughness: 0.62,
+      metalness: 0.04,
+      envMapIntensity: 0.90
     });
+    enhanceWetRoadMaterial(asphaltPlain, {
+      wetMap: null,
+      wetStrength: 0.86,
+      isSunset: true,
+      lampSpacing: 32.0,
+      hasSideBuildings: true,
+      isPlainPatch: true
+    });
+    this.wetRoadMats.push(asphaltPlain);
     const crosswalkMat = new THREE.MeshBasicMaterial({
       map: createCrosswalkTexture(),
       transparent: true,
@@ -267,11 +318,11 @@ export class OpenWorldController {
     }
 
     // Build BOTH Iconic Arched Suspension Bridges with Concrete Bay Piers, Truss Girders, Striped Deck, Main Cables & Hangers!
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8e1ec, metalness: 0.80, roughness: 0.24, envMapIntensity: 1.65 });
-    const trussMat = new THREE.MeshStandardMaterial({ color: 0x8d99aa, metalness: 0.65, roughness: 0.36 });
-    const pierMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, roughness: 0.72 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x5c6678, metalness: 0.65, roughness: 0.34 });
-    const cableMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f6, metalness: 0.86, roughness: 0.20 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xdce4ee, metalness: 0.94, roughness: 0.22, envMapIntensity: 2.15 });
+    const trussMat = new THREE.MeshStandardMaterial({ color: 0x8d99aa, metalness: 0.85, roughness: 0.34, envMapIntensity: 1.75 });
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x9aa4b2, normalMap: seawallPbr.concreteNormalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughnessMap: seawallPbr.concreteRoughMap, roughness: 1.0, metalness: 0.0 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x5c6678, metalness: 0.84, roughness: 0.30, envMapIntensity: 1.75 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0xeef3f8, metalness: 0.95, roughness: 0.18, envMapIntensity: 2.1 });
     const deckSegs = 24;
     const bridgeSpan = BRIDGE_X_END - BRIDGE_X_START;
     const pylonTopY = 19.6;
@@ -401,7 +452,7 @@ export class OpenWorldController {
     this.parkGrassMat = new THREE.MeshStandardMaterial({
       map: parkMaps.colorMap,
       normalMap: parkMaps.normalMap,
-      normalScale: new THREE.Vector2(0.55, 0.55),
+      normalScale: new THREE.Vector2(0.88, 0.88),
       roughnessMap: parkMaps.roughMap,
       color: 0x457d44,
       roughness: 0.94,
@@ -419,8 +470,10 @@ export class OpenWorldController {
     const parkCurbMat = new THREE.MeshStandardMaterial({
       color: 0xaab2bd,
       normalMap: getPBRKit().concreteNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.82
+      normalScale: new THREE.Vector2(0.78, 0.78),
+      roughnessMap: getPBRKit().concreteRoughMap,
+      roughness: 1.0,
+      metalness: 0.0
     });
     for (const sz of [-1, 1]) {
       const curb = new THREE.Mesh(new THREE.BoxGeometry(parkW + 0.6, 0.24, 0.55), parkCurbMat);
@@ -437,15 +490,19 @@ export class OpenWorldController {
 
     const sideMaps = createSidewalkMaps();
     sideMaps.colorMap.repeat.set(4, 4);
+    sideMaps.roughMap.repeat.set(4, 4);
     sideMaps.normalMap.repeat.set(4, 4);
     const plaza = new THREE.Mesh(
       new THREE.CircleGeometry(22, 32),
       new THREE.MeshStandardMaterial({
         map: sideMaps.colorMap,
+        roughnessMap: sideMaps.roughMap,
         normalMap: sideMaps.normalMap,
-        normalScale: new THREE.Vector2(0.48, 0.48),
+        normalScale: new THREE.Vector2(0.80, 0.80),
         color: 0xd8dee6,
-        roughness: 0.84
+        roughness: 1.0,
+        metalness: 0.0,
+        envMapIntensity: 1.08
       })
     );
     plaza.rotation.x = -Math.PI / 2;
@@ -456,10 +513,13 @@ export class OpenWorldController {
     // Cross granite park walkways connecting all 4 sides cleanly to the central fountain plaza
     const walkMat = new THREE.MeshStandardMaterial({
       map: sideMaps.colorMap,
+      roughnessMap: sideMaps.roughMap,
       normalMap: sideMaps.normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
+      normalScale: new THREE.Vector2(0.72, 0.72),
       color: 0xcfd6df,
-      roughness: 0.84
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 1.08
     });
     const pathNS = new THREE.Mesh(new THREE.PlaneGeometry(5.2, parkD - 0.6), walkMat);
     pathNS.rotation.x = -Math.PI / 2;
@@ -471,7 +531,7 @@ export class OpenWorldController {
     pathEW.receiveShadow = true;
     this.root.add(pathNS, pathEW);
 
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd3de, normalMap: getPBRKit().concreteNormalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.65 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcbd3de, normalMap: getPBRKit().concreteNormalMap, normalScale: new THREE.Vector2(0.72, 0.72), roughnessMap: getPBRKit().concreteRoughMap, roughness: 1.0, metalness: 0.0 });
     const fRim = new THREE.Mesh(new THREE.CylinderGeometry(FOUNTAIN.radius, FOUNTAIN.radius + 0.4, 0.95, 24), stoneMat);
     fRim.position.set(FOUNTAIN.x, 0.48, FOUNTAIN.z);
     const fWater = new THREE.Mesh(
@@ -802,19 +862,25 @@ export class OpenWorldController {
     // Shopping Street PBR granite paver sidewalks with 3D stone curbstones, gutter AO & road manholes
     const swMaps = createSidewalkMaps();
     swMaps.colorMap.repeat.set(3, 18);
+    swMaps.roughMap.repeat.set(3, 18);
     swMaps.normalMap.repeat.set(3, 18);
     const swMat = new THREE.MeshStandardMaterial({
       map: swMaps.colorMap,
+      roughnessMap: swMaps.roughMap,
       normalMap: swMaps.normalMap,
-      normalScale: new THREE.Vector2(0.58, 0.58),
+      normalScale: new THREE.Vector2(0.95, 0.95),
       color: 0xd4dae2,
-      roughness: 0.86
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 1.08
     });
     const swCurbMat = new THREE.MeshStandardMaterial({
       color: 0xaab2be,
       normalMap: getPBRKit().concreteNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      roughness: 0.82
+      normalScale: new THREE.Vector2(0.78, 0.78),
+      roughnessMap: getPBRKit().concreteRoughMap,
+      roughness: 1.0,
+      metalness: 0.0
     });
     const swAoMat = new THREE.MeshBasicMaterial({
       color: 0x0a0e14,
@@ -1136,6 +1202,12 @@ export class OpenWorldController {
     }
     if (this.waterMat) {
       syncWaterUniforms(this.waterMat, cfg);
+    }
+    if (this.wetRoadMats) {
+      const q = this.engine.save?.settings?.quality || 'medium';
+      for (const wm of this.wetRoadMats) {
+        syncWetRoadUniforms(wm, cfg, q);
+      }
     }
     if (this.player) {
       this.player.setEnvironmentLights?.(isSunset);
@@ -1769,6 +1841,17 @@ export class OpenWorldController {
     // Animate GLSL coastal water waves, Fresnel sky shimmer & fountain jet spray
     if (this.waterMat?.uniforms?.uTime) {
       this.waterMat.uniforms.uTime.value = this.time;
+    }
+    if (this.wetRoadMats) {
+      const braking = this.engine.input?.brake ? 1.0 : 0.0;
+      for (let i = 0; i < this.wetRoadMats.length; i++) {
+        const wu = this.wetRoadMats[i].userData?.wetUniforms;
+        if (!wu) continue;
+        wu.uWetTime.value = this.time;
+        wu.uWetCarPos.value.set(this.px, this.py, this.pz);
+        wu.uWetCarFwd.value.set(fwdX, fwdZ);
+        wu.uWetCarBrake.value = braking;
+      }
     }
     if (this.fountainJet) {
       const pulse = 0.92 + Math.sin(this.time * 9.5) * 0.14;

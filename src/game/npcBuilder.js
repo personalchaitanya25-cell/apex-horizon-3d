@@ -131,9 +131,10 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   const shirtMat = c.mat.shirtMats[shirtIdx];
   const pantsMat = c.mat.pantsMats[pantsIdx];
 
-  // Ground contact shadow disc
+  // Fallback contact shadow disc (hidden when real soft shadows + SSAO are enabled)
   const sh = new THREE.Mesh(c.geo.shadowGeo, c.mat.shadowMat);
   sh.position.y = 0.025;
+  sh.userData.isFakeShadow = true;
   root.add(sh);
 
   const body = new THREE.Group();
@@ -143,13 +144,16 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   // Pelvis + Rounded Torso + Shoulders + Neck
   const pelvis = new THREE.Mesh(c.geo.pelvisGeo, pantsMat);
   pelvis.position.y = 0.06;
+  pelvis.castShadow = true;
   const torso = new THREE.Mesh(c.geo.torsoGeo, shirtMat);
   torso.position.y = 0.39;
   torso.castShadow = true;
   const shL = new THREE.Mesh(c.geo.shoulderGeo, shirtMat);
   shL.position.set(-0.20, 0.59, 0);
+  shL.castShadow = true;
   const shR = new THREE.Mesh(c.geo.shoulderGeo, shirtMat);
   shR.position.set(0.20, 0.59, 0);
+  shR.castShadow = true;
   const neck = new THREE.Mesh(c.geo.neckGeo, skinMat);
   neck.position.set(0, 0.68, 0);
   body.add(pelvis, torso, shL, shR, neck);
@@ -157,6 +161,7 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   if (propKind === 'backpack') {
     const pack = new THREE.Mesh(c.geo.packGeo, c.mat.packMat);
     pack.position.set(0, 0.42, -0.15);
+    pack.castShadow = true;
     body.add(pack);
   }
 
@@ -190,15 +195,18 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   }
   body.add(headPivot);
 
-  // Tapered Rounded Arms
+  // Tapered Rounded Arms (casting real soft shadows)
   const armL = new THREE.Group();
   armL.position.set(-0.23, 0.59, 0);
-  armL.add(new THREE.Mesh(c.geo.armGeo, shirtMat), new THREE.Mesh(c.geo.handGeo, skinMat));
+  const armLM = new THREE.Mesh(c.geo.armGeo, shirtMat); armLM.castShadow = true;
+  armL.add(armLM, new THREE.Mesh(c.geo.handGeo, skinMat));
   const armR = new THREE.Group();
   armR.position.set(0.23, 0.59, 0);
-  armR.add(new THREE.Mesh(c.geo.armGeo, shirtMat), new THREE.Mesh(c.geo.handGeo, skinMat));
+  const armRM = new THREE.Mesh(c.geo.armGeo, shirtMat); armRM.castShadow = true;
+  armR.add(armRM, new THREE.Mesh(c.geo.handGeo, skinMat));
   if (propKind === 'bag') {
     const bag = new THREE.Mesh(c.geo.bagGeo, c.mat.bagMat);
+    bag.castShadow = true;
     armR.add(bag);
   } else if (propKind === 'coffee') {
     const cup = new THREE.Mesh(c.geo.cupGeo, c.mat.cupMat);
@@ -206,13 +214,17 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   }
   body.add(armL, armR);
 
-  // Tapered Rounded Legs
+  // Tapered Rounded Legs & Shoes (casting real grounded shadows!)
   const legL = new THREE.Group();
   legL.position.set(-0.095, 0.04, 0);
-  legL.add(new THREE.Mesh(c.geo.legGeo, pantsMat), new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat));
+  const legLM = new THREE.Mesh(c.geo.legGeo, pantsMat); legLM.castShadow = true;
+  const shoeLM = new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat); shoeLM.castShadow = true;
+  legL.add(legLM, shoeLM);
   const legR = new THREE.Group();
   legR.position.set(0.095, 0.04, 0);
-  legR.add(new THREE.Mesh(c.geo.legGeo, pantsMat), new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat));
+  const legRM = new THREE.Mesh(c.geo.legGeo, pantsMat); legRM.castShadow = true;
+  const shoeRM = new THREE.Mesh(c.geo.shoeGeo, c.mat.shoeMat); shoeRM.castShadow = true;
+  legR.add(legRM, shoeRM);
   body.add(legL, legR);
 
   return {

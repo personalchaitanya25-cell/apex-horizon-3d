@@ -224,7 +224,7 @@ export class OpenWorldTerrain {
     this.terrainMat = new THREE.MeshStandardMaterial({
       map: maps.colorMap,
       normalMap: maps.normalMap,
-      normalScale: new THREE.Vector2(0.36, 0.36),
+      normalScale: new THREE.Vector2(0.88, 0.88),
       roughnessMap: maps.roughMap,
       vertexColors: true,
       roughness: 0.94,
@@ -373,7 +373,7 @@ export class OpenWorldTerrain {
     const highDistSq = isPotato ? 0 : (isLow ? 125 * 125 : 185 * 185);
     const maxDistSq = isPotato ? 260 * 260 : (isLow ? 340 * 340 : 440 * 440);
     const propDensity = isPotato ? 0.45 : (isLow ? 0.72 : (quality === 'high' ? 1.0 : 0.88));
-    this.terrainMat.normalScale.set(isPotato ? 0 : 0.32, isPotato ? 0 : 0.32);
+    this.terrainMat.normalScale.set(isPotato ? 0 : 0.88, isPotato ? 0 : 0.88);
 
     const applyEntry = (entry, visible, density) => {
       if (!entry) return;

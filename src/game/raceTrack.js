@@ -7,6 +7,9 @@ import {
   createGrandstandTexture
 } from './textures.js';
 import { createArchitectureKit } from './architecture.js';
+import { getPBRKit } from './pbrKit.js';
+import { createNoiseTerrainTextures } from './noise.js';
+import { enhanceWetRoadMaterial, syncWetRoadUniforms } from './shaders.js';
 import {
   getInstancedPropKit,
   ChunkedInstancedManager,
@@ -307,8 +310,13 @@ export class RaceCircuit {
     // 1) Wide surrounding textured coastal terrain plane (readable neutral tint!)
     const terrainTex = createTerrainTexture();
     terrainTex.repeat.set(42, 42);
+    const terrainNoiseMaps = createNoiseTerrainTextures();
+    terrainNoiseMaps.normalMap.repeat.set(32, 32);
+    const pbr = getPBRKit();
     const terrainMat = new THREE.MeshStandardMaterial({
       map: terrainTex,
+      normalMap: terrainNoiseMaps.normalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
       color: 0xaab8a6,
       roughness: 0.92,
       metalness: 0.02
@@ -329,12 +337,20 @@ export class RaceCircuit {
       map: roadTex.colorMap,
       roughnessMap: roadTex.roughMap,
       normalMap: roadTex.normalMap,
-      normalScale: new THREE.Vector2(0.56, 0.56),
-      roughness: 0.95,
-      metalness: 0.03,
-      envMapIntensity: 0.76,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughness: 1.0,
+      metalness: 0.04,
+      envMapIntensity: 0.95,
       color: 0xe6eaf2,
       side: THREE.DoubleSide
+    });
+    roadTex.wetMap.repeat.set(1, 1);
+    enhanceWetRoadMaterial(this.roadMat, {
+      wetMap: roadTex.wetMap,
+      wetStrength: 0.86,
+      isSunset: true,
+      lampSpacing: 34.0,
+      hasSideBuildings: false
     });
     const roadMesh = new THREE.Mesh(
       this.createRibbonGeometry(-TRACK_FULL_HALF, TRACK_FULL_HALF, 0.0, 1, 72),
@@ -348,7 +364,11 @@ export class RaceCircuit {
     barrierTex.repeat.set(1, 1);
     const barrierMat = new THREE.MeshStandardMaterial({
       map: barrierTex,
-      roughness: 0.78,
+      normalMap: pbr.concreteNormalMap,
+      normalScale: new THREE.Vector2(0.82, 0.82),
+      roughnessMap: pbr.concreteRoughMap,
+      roughness: 1.0,
+      metalness: 0.0,
       side: THREE.DoubleSide
     });
     const leftWall = new THREE.Mesh(this.createVerticalWallGeometry(-TRACK_FULL_HALF - 0.1, 1.15, 76), barrierMat);
@@ -727,6 +747,11 @@ export class RaceCircuit {
   }
 
   setQuality(quality = 'medium') {
+    this._quality = quality;
+    const isPotato = quality === 'potato';
+    if (this.roadMat) this.roadMat.normalScale.set(isPotato ? 0 : 0.82, isPotato ? 0 : 0.82);
+    if (this.terrainMat) this.terrainMat.normalScale.set(isPotato ? 0 : 0.62, isPotato ? 0 : 0.62);
+    if (this._envCfg) syncWetRoadUniforms(this.roadMat, this._envCfg, quality);
     if (this.propKit) this.propKit.setQuality(quality);
     if (this.instancedProps) {
       this.instancedProps.update(this._lastLodX || 0, this._lastLodZ || 0, quality);
@@ -734,8 +759,10 @@ export class RaceCircuit {
   }
 
   setEnvironment(cfg) {
+    this._envCfg = cfg;
     this.roadMat.color.setHex(cfg.roadTint);
     this.terrainMat.color.setHex(cfg.grassTint);
+    syncWetRoadUniforms(this.roadMat, cfg, this._quality || 'medium');
     for (const m of this.lampGlowMats) {
       m.opacity = cfg.lampGlow ? 0.78 : 0.0;
     }

@@ -196,26 +196,29 @@ function ensureSharedTextures() {
   }
   if (!sharedGlassMat) {
     sharedGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0a1626,
-      metalness: 0.30,
-      roughness: 0.04,
+      color: 0x101c28,
+      metalness: 0.82,
+      roughness: 0.03,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0.015,
+      reflectivity: 1.0,
+      ior: 1.52,
       transparent: true,
-      opacity: 0.56,
-      envMapIntensity: 2.45
+      opacity: 0.68,
+      envMapIntensity: 3.1
     });
   }
   if (!sharedSmokedGlassMat) {
     sharedSmokedGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x090b10,
-      metalness: 0.42,
-      roughness: 0.06,
+      color: 0x0b1118,
+      metalness: 0.86,
+      roughness: 0.04,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0.015,
+      reflectivity: 1.0,
       transparent: true,
-      opacity: 0.72,
-      envMapIntensity: 2.1
+      opacity: 0.78,
+      envMapIntensity: 2.8
     });
   }
   if (!sharedHeadMat) {
@@ -1077,15 +1080,21 @@ export function buildSportsCar(carDef, paintDef) {
   const { L, W, H, halfL, halfW, style, isMuscle, isHyper, frontZ, rearZ, trackFrontX, trackRearX } = m;
 
   const pbr = getPBRKit();
+  const isPearl = paintDef.id === 'pearl';
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintDef.hex,
-    metalness: paintDef.metalness,
-    roughness: paintDef.roughness,
-    normalMap: pbr.carFlakeNormalMap,
-    normalScale: new THREE.Vector2(0.11, 0.11),
+    metalness: isPearl ? 0.52 : Math.max(0.74, paintDef.metalness),
+    roughness: isPearl ? 0.88 : Math.max(0.86, Math.min(1.0, paintDef.roughness * 4.8)),
+    roughnessMap: pbr.carFlakeRoughMap,
+    normalMap: pbr.carPanelNormalMap,
+    normalScale: new THREE.Vector2(0.22, 0.22),
     clearcoat: 1.0,
-    clearcoatRoughness: 0.032,
-    envMapIntensity: 2.15
+    clearcoatRoughness: 0.022,
+    clearcoatNormalMap: pbr.clearcoatNormalMap,
+    clearcoatNormalScale: new THREE.Vector2(0.08, 0.08),
+    reflectivity: 1.0,
+    ior: 1.56,
+    envMapIntensity: 2.75
   });
 
   const accentMat = new THREE.MeshStandardMaterial({
@@ -1526,13 +1535,14 @@ export function buildSportsCar(carDef, paintDef) {
     chassis.add(rl);
   }
 
-  // 13) Dual-layer grounded contact AO shadow (wide soft penumbra + tight dark core under chassis!)
+  // 13) Fallback contact shadow planes (hidden automatically when real soft shadows + SSAO are enabled!)
   const shadowOuter = new THREE.Mesh(
     new THREE.PlaneGeometry(W + 1.55, L + 1.65),
     new THREE.MeshBasicMaterial({ map: sharedShadowTex, transparent: true, opacity: 0.68, depthWrite: false })
   );
   shadowOuter.rotation.x = -Math.PI / 2;
   shadowOuter.position.y = 0.022;
+  shadowOuter.userData.isFakeShadow = true;
   root.add(shadowOuter);
 
   const shadowCore = new THREE.Mesh(
@@ -1541,6 +1551,7 @@ export function buildSportsCar(carDef, paintDef) {
   );
   shadowCore.rotation.x = -Math.PI / 2;
   shadowCore.position.y = 0.026;
+  shadowCore.userData.isFakeShadow = true;
   root.add(shadowCore);
 
   const underglowMat = new THREE.MeshBasicMaterial({

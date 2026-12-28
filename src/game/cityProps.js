@@ -183,8 +183,8 @@ export function buildServiceGarage() {
 export function buildBusStop() {
   const g = new THREE.Group();
   const pbr = getPBRKit();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x263142, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.88, roughness: 0.26, envMapIntensity: 1.65 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x88c4e4, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 2.0 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x263142, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 2.0 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x3b586e, transparent: true, opacity: 0.56, roughness: 0.04, metalness: 0.84, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.75 });
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.80 });
   const signMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#0e2a4d', '#ffc233', 'BUS STOP', '', 160, 48) });
   const adMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#132136', '#00e5ff', 'APEX BAY', 'ROUTE 14', 128, 192) });
@@ -236,12 +236,12 @@ export function buildBusStop() {
 export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   const g = new THREE.Group();
   const pbr = getPBRKit();
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d1c7, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: pbr.concreteRoughMap, roughness: 0.88 });
-  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x454d59, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.60, 0.60), roughness: 0.82 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.78, roughness: 0.34, envMapIntensity: 1.4 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d1c7, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: pbr.concreteRoughMap, roughness: 1.0, metalness: 0.0 });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x454d59, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.90, 0.90), roughnessMap: pbr.concreteRoughMap, roughness: 1.0, metalness: 0.0 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 1.9 });
   const interiorMat = new THREE.MeshBasicMaterial({ color: 0x4d3c28 });
   const shelfMat = new THREE.MeshBasicMaterial({ color: 0x8f6b48 });
-  const winGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x5c8aad, transparent: true, opacity: 0.36, metalness: 0.5, roughness: 0.08, clearcoat: 1.0, envMapIntensity: 2.0 });
+  const winGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x263847, transparent: true, opacity: 0.56, metalness: 0.86, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.85 });
   const warmBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
 
   // Striped fabric café awning texture (breaks up flat solid color slabs!)
@@ -432,10 +432,11 @@ export function buildStreetSign(kind = 'speed') {
  */
 export function buildResidentialHouse(wallHex = 0xd8cec0, roofHex = 0x7c3e32) {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.86 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.80 });
+  const pbr = getPBRKit();
+  const wallMat = new THREE.MeshStandardMaterial({ color: wallHex, normalMap: pbr.brickNormalMap, normalScale: new THREE.Vector2(1.05, 1.05), roughness: 0.86 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofHex, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.80 });
   const winMat = new THREE.MeshBasicMaterial({ color: 0xffebb8 });
-  const doorMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.75 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.75 });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(10.5, 6.2, 9.2), wallMat);
   body.position.y = 3.1;
