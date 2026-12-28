@@ -786,14 +786,43 @@ export function getInstancedPropKit() {
   const rockHiGeo = buildRockGeo(true);
   const rockLoGeo = buildRockGeo(false);
 
-  // Merged streetlight pole + overhanging curved arm + luminaire bracket
-  const lampPoleGeo = mergeGeometries([
-    (() => { const g = new THREE.CylinderGeometry(0.10, 0.16, 7.6, 8); g.translate(0, 3.8, 0); return g; })(),
-    (() => { const g = new THREE.CylinderGeometry(0.22, 0.26, 0.38, 8); g.translate(0, 0.19, 0); return g; })(),
-    (() => { const g = new THREE.BoxGeometry(2.6, 0.12, 0.14); g.translate(1.25, 7.55, 0); return g; })(),
-    (() => { const g = new THREE.BoxGeometry(0.88, 0.16, 0.38); g.translate(2.25, 7.48, 0); return g; })()
-  ]);
-  const lampBulbGeo = new THREE.BoxGeometry(0.72, 0.09, 0.26);
+  // Sculpted urban streetlight: stepped ornamental plinth, tapered pole, curved swan-neck arm & aerodynamic cobra-head housing
+  const lampParts = [
+    (() => { const g = new THREE.CylinderGeometry(0.20, 0.27, 0.26, 10); g.translate(0, 0.13, 0); return g; })(),
+    (() => { const g = new THREE.CylinderGeometry(0.15, 0.21, 0.42, 10); g.translate(0, 0.47, 0); return g; })(),
+    (() => { const g = new THREE.CylinderGeometry(0.11, 0.16, 0.10, 10); g.translate(0, 0.72, 0); return g; })(),
+    (() => { const g = new THREE.CylinderGeometry(0.068, 0.12, 6.2, 10); g.translate(0, 3.85, 0); return g; })()
+  ];
+  // 5-segment graceful swept curved mast arm rising from top of pole out over the lane
+  const armCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0.0, 6.80, 0),
+    new THREE.Vector3(0.30, 7.72, 0),
+    new THREE.Vector3(2.15, 7.56, 0)
+  );
+  const armGeo = new THREE.TubeGeometry(armCurve, 8, 0.052, 8, false);
+  lampParts.push(armGeo);
+  // Aerodynamic sculpted cobra-head luminaire hood (aligned directly over bulb!)
+  lampParts.push((() => {
+    const g = new THREE.CylinderGeometry(0.22, 0.30, 0.96, 8);
+    g.rotateZ(Math.PI / 2);
+    g.scale(1.0, 0.34, 0.78);
+    g.translate(2.25, 7.56, 0);
+    return g;
+  })());
+  // Sleek mounting knuckle collar
+  lampParts.push((() => {
+    const g = new THREE.CylinderGeometry(0.09, 0.10, 0.20, 8);
+    g.rotateZ(Math.PI / 2);
+    g.translate(1.82, 7.57, 0);
+    return g;
+  })());
+  const lampPoleGeo = mergeGeometries(lampParts);
+  const lampBulbGeo = (() => {
+    const g = new THREE.CylinderGeometry(0.18, 0.21, 0.72, 8);
+    g.rotateZ(Math.PI / 2);
+    g.scale(1.0, 0.16, 0.68);
+    return g;
+  })();
 
   const delineatorPostGeo = new THREE.BoxGeometry(0.10, 0.85, 0.06);
   const delineatorTipGeo = new THREE.BoxGeometry(0.12, 0.18, 0.08);
@@ -803,10 +832,14 @@ export function getInstancedPropKit() {
   const coneBandGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.12, 8);
   coneBandGeo.translate(0, 0.34, 0);
 
-  const bollardPostGeo = new THREE.CylinderGeometry(0.12, 0.14, 1.08, 8);
-  bollardPostGeo.translate(0, 0.54, 0);
-  const bollardCapGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.16, 8);
-  bollardCapGeo.translate(0, 1.13, 0);
+  // Collared cast-iron harbor bollards
+  const bollardPostGeo = mergeGeometries([
+    (() => { const g = new THREE.CylinderGeometry(0.17, 0.19, 0.14, 10); g.translate(0, 0.07, 0); return g; })(),
+    (() => { const g = new THREE.CylinderGeometry(0.105, 0.135, 0.94, 10); g.translate(0, 0.56, 0); return g; })(),
+    (() => { const g = new THREE.CylinderGeometry(0.135, 0.135, 0.07, 10); g.translate(0, 0.96, 0); return g; })()
+  ]);
+  const bollardCapGeo = new THREE.SphereGeometry(0.105, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  bollardCapGeo.translate(0, 1.03, 0);
 
   // Stepped setback architectural background towers + parapet cap
   const buildingHiGeo = buildUnitFacadeBoxGeo(2.0, 2.8, true);

@@ -670,8 +670,59 @@ export class HighwayWorld {
     syncWetRoadUniforms(this.roadMat, cfg, this.quality);
     if (this.quality !== 'potato') {
       const skyTex = createSkyTexture(cfg);
-      const envRT = this.pmrem.fromEquirectangular(skyTex);
+      // Build a true linear HDR environment scene so PMREM captures real >1.0 solar & cloud highlights
+      const envScene = new THREE.Scene();
+      const envSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(50, 32, 20),
+        new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, toneMapped: false })
+      );
+      envScene.add(envSphere);
+
+      // Real HDR solar radiance disc aligned directly to environment sun position
+      const sunVec = new THREE.Vector3(...(cfg.sunPos || [56, 26, -240])).normalize();
+      const sunCol = new THREE.Color(isSunset ? '#ffd8a0' : '#fff7e0');
+      const sunGain = isSunset ? 8.5 : 11.0;
+      const sunDisc = new THREE.Mesh(
+        new THREE.SphereGeometry(5.2, 16, 12),
+        new THREE.MeshBasicMaterial({ color: sunCol.clone().multiplyScalar(sunGain), toneMapped: false })
+      );
+      sunDisc.position.copy(sunVec).multiplyScalar(42);
+      envScene.add(sunDisc);
+
+      // Soft bright HDR solar aureole ring for smooth rolling clearcoat highlights across curved hoods
+      const sunHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(12.5, 16, 12),
+        new THREE.MeshBasicMaterial({
+          color: sunCol.clone().multiplyScalar(isSunset ? 2.4 : 2.8),
+          transparent: true,
+          opacity: 0.45,
+          depthWrite: false,
+          toneMapped: false
+        })
+      );
+      sunHalo.position.copy(sunVec).multiplyScalar(43);
+      envScene.add(sunHalo);
+
+      // Subtle overhead studio sky bounce strip so roofs & hoods gleam cleanly even away from the sun
+      const zenithFill = new THREE.Mesh(
+        new THREE.PlaneGeometry(60, 22),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(isSunset ? '#e8a88c' : '#d8eeff').multiplyScalar(isSunset ? 1.35 : 1.75),
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.35,
+          toneMapped: false
+        })
+      );
+      zenithFill.position.set(0, 38, 0);
+      zenithFill.rotation.x = Math.PI / 2;
+      envScene.add(zenithFill);
+
+      const envRT = this.pmrem.fromScene(envScene, 0.015, 0.1, 120);
       skyTex.dispose();
+      envScene.traverse((o) => {
+        if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+      });
       if (this._envRT) this._envRT.dispose();
       this._envRT = envRT;
       this.scene.environment = envRT.texture;

@@ -43,7 +43,7 @@ export function createSkyShaderMaterial(envCfg) {
       uniform float uIsSunset;
       varying vec3 vWorldDir;
 
-      // Cheap value noise for crisp layered clouds on mobile GPUs
+      // Clean smooth value noise (zero harsh grain/stipple)
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
       }
@@ -59,11 +59,12 @@ export function createSkyShaderMaterial(envCfg) {
       }
       float fbm(vec2 p) {
         float v = 0.0;
-        float amp = 0.5;
-        for (int i = 0; i < 4; i++) {
+        float amp = 0.52;
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        for (int i = 0; i < 5; i++) {
           v += amp * noise(p);
-          p = p * 2.05 + vec2(1.7, 9.2);
-          amp *= 0.5;
+          p = rot * p * 2.04 + vec2(1.7, 9.2);
+          amp *= 0.48;
         }
         return v;
       }
@@ -72,49 +73,68 @@ export function createSkyShaderMaterial(envCfg) {
         vec3 d = normalize(vWorldDir);
         float y = d.y;
 
-        // Smooth multi-stop Rayleigh atmospheric gradient (crisp deep zenith, warm pale horizon)
+        // Crisp photographic Rayleigh sky gradient with smooth aerial horizon transition
         vec3 col;
         if (y >= 0.0) {
-          float h1 = smoothstep(0.0, 0.24, y);
-          float h2 = smoothstep(0.16, 0.68, y);
-          col = mix(uLowColor, uHorizonColor, smoothstep(0.0, 0.10, y));
+          float h1 = smoothstep(0.0, 0.28, y);
+          float h2 = smoothstep(0.18, 0.72, y);
+          col = mix(uLowColor, uHorizonColor, smoothstep(0.0, 0.09, y));
           col = mix(col, uMidColor, h1);
           col = mix(col, uTopColor, h2);
         } else {
           col = mix(uLowColor, uGroundColor, smoothstep(0.0, -0.22, y));
         }
 
-        // Crisp realistic solar disc + restrained Mie scattering (never blows out the sky!)
-        float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-        float mie = pow(sunDot, 10.0) * (uIsSunset > 0.5 ? 0.38 : 0.11);
-        float aureole = pow(sunDot, 120.0) * (uIsSunset > 0.5 ? 0.42 : 0.16);
-        float disc = smoothstep(0.99915, 0.99965, sunDot);
-        col += uSunColor * (mie + aureole * 0.72);
-        col = mix(col, vec3(1.0, 0.97, 0.90), disc * 0.92);
+        // Crisp physical solar disc + natural Mie scattering halo (never muddy or blown out)
+        vec3 sunDirN = normalize(uSunDir);
+        float sunDot = max(dot(d, sunDirN), 0.0);
+        float mie = pow(sunDot, 12.0) * (uIsSunset > 0.5 ? 0.36 : 0.12);
+        float aureole = pow(sunDot, 160.0) * (uIsSunset > 0.5 ? 0.46 : 0.22);
+        float disc = smoothstep(0.99925, 0.99968, sunDot);
+        col += uSunColor * (mie + aureole * 0.75);
+        col = mix(col, vec3(1.0, 0.98, 0.92), disc * 0.96);
 
-        // Soft layered cumulus/cirrus clouds with realistic sunlit tops & cool undersides
-        if (y > 0.02) {
-          vec2 uv = d.xz / (y + 0.16);
-          uv += vec2(uTime * 0.007, uTime * 0.0025);
-          float c1 = fbm(uv * 1.12);
-          float c2 = fbm(uv * 2.35 + vec2(4.2, -1.5));
-          float cloudDensity = c1 * 0.74 + c2 * 0.32;
-          float cloudMask = smoothstep(0.47, 0.77, cloudDensity);
-          float horizonFade = smoothstep(0.02, 0.15, y) * smoothstep(0.98, 0.42, y);
+        // Realistic multi-layered volumetric-style sunlit cumulus + wispy high cirrus clouds
+        if (y > 0.022) {
+          vec2 baseUv = d.xz / (y + 0.14);
+          vec2 drift = vec2(uTime * 0.0055, uTime * 0.0020);
 
-          vec3 cloudShadow = uIsSunset > 0.5 ? vec3(0.24, 0.17, 0.30) : vec3(0.64, 0.75, 0.87);
-          vec3 cloudLit = uIsSunset > 0.5 ? vec3(1.0, 0.66, 0.40) : vec3(0.99, 0.98, 0.95);
-          float sunEdge = pow(sunDot, 4.0) * 0.65;
-          float heightLit = smoothstep(0.44, 0.76, cloudDensity) * 0.68 + (1.0 - c2) * 0.32;
-          vec3 cloudCol = mix(cloudShadow, cloudLit, clamp(heightLit + sunEdge * (1.0 - cloudMask * 0.4), 0.0, 1.0));
+          // High delicate wispy cirrus layer
+          float cirrus = fbm(baseUv * vec2(0.75, 1.35) + drift * 0.6 + vec2(8.1, -3.4));
+          float cirrusMask = smoothstep(0.58, 0.88, cirrus) * smoothstep(0.06, 0.25, y) * smoothstep(0.98, 0.35, y);
+          vec3 cirrusCol = uIsSunset > 0.5 ? vec3(1.0, 0.76, 0.56) : vec3(0.97, 0.99, 1.0);
+          col = mix(col, cirrusCol, cirrusMask * (uIsSunset > 0.5 ? 0.34 : 0.26));
 
-          col = mix(col, cloudCol, cloudMask * horizonFade * (uIsSunset > 0.5 ? 0.72 : 0.66));
+          // Sculpted cumulus banks with soft domain warp + directional sunward lit tops & cool undersides
+          vec2 cUv = baseUv * 0.92 + drift;
+          float warp = fbm(cUv * 0.72 + vec2(2.4, 5.1));
+          vec2 wUv = cUv + vec2(warp - 0.5, (warp - 0.5) * 0.6) * 0.42;
+          float density = fbm(wUv);
+          float detail = fbm(wUv * 2.25 + vec2(3.7, -2.1));
+          float cloudShape = density * 0.76 + detail * 0.24;
+          float cloudMask = smoothstep(0.46, 0.72, cloudShape);
+          float horizonFade = smoothstep(0.025, 0.14, y) * smoothstep(0.99, 0.46, y);
+
+          // Directional lighting across cloud tops by sampling slightly toward sun direction
+          vec2 sunStep = sunDirN.xz * 0.085;
+          float densitySun = fbm(wUv + sunStep);
+          float litSlope = clamp((density - densitySun) * 3.4 + 0.54, 0.0, 1.0);
+
+          vec3 cloudShadow = uIsSunset > 0.5 ? vec3(0.28, 0.20, 0.34) : vec3(0.68, 0.78, 0.89);
+          vec3 cloudMid = uIsSunset > 0.5 ? vec3(0.86, 0.48, 0.42) : vec3(0.91, 0.94, 0.98);
+          vec3 cloudLit = uIsSunset > 0.5 ? vec3(1.0, 0.78, 0.52) : vec3(1.0, 0.99, 0.97);
+          float silverRim = pow(sunDot, 6.0) * (1.0 - cloudMask * 0.55) * 0.52;
+
+          vec3 cloudCol = mix(cloudShadow, cloudMid, smoothstep(0.15, 0.58, litSlope));
+          cloudCol = mix(cloudCol, cloudLit, smoothstep(0.48, 0.92, litSlope) + silverRim);
+
+          col = mix(col, cloudCol, cloudMask * horizonFade * (uIsSunset > 0.5 ? 0.82 : 0.78));
         }
 
-        // Faint crisp stars near zenith at sunset/dusk
-        if (uIsSunset > 0.5 && y > 0.28) {
-          float star = step(0.9968, hash(floor(d.xz / (y + 0.2) * 140.0)));
-          col += vec3(0.85, 0.92, 1.0) * star * smoothstep(0.28, 0.65, y) * 0.40;
+        // Subtle clean dusk stars only near dark zenith at sunset (never during daylight)
+        if (uIsSunset > 0.5 && y > 0.36) {
+          float star = step(0.9978, hash(floor(d.xz / (y + 0.22) * 145.0)));
+          col += vec3(0.88, 0.94, 1.0) * star * smoothstep(0.36, 0.72, y) * 0.30;
         }
 
         gl_FragColor = vec4(col, 1.0);

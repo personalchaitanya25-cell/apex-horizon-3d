@@ -183,108 +183,132 @@ export function buildServiceGarage() {
 export function buildBusStop() {
   const g = new THREE.Group();
   const pbr = getPBRKit();
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x263142, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 2.0 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x3b586e, transparent: true, opacity: 0.56, roughness: 0.04, metalness: 0.84, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.75 });
-  const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.80 });
-  const signMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#0e2a4d', '#ffc233', 'BUS STOP', '', 160, 48) });
-  const adMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#132136', '#00e5ff', 'APEX BAY', 'ROUTE 14', 128, 192) });
-  const aoMat = new THREE.MeshBasicMaterial({ color: 0x0a0e16, transparent: true, opacity: 0.34, depthWrite: false });
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x263142, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 2.1 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x304a60, transparent: true, opacity: 0.56, roughness: 0.03, metalness: 0.86, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.85 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a32, normalMap: pbr.woodNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.78 });
+  const signMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#0e2a4d', '#ffc233', 'BUS STOP', '', 192, 52) });
+  const adMat = new THREE.MeshBasicMaterial({ map: makeSignTexture('#132136', '#00e5ff', 'APEX BAY', 'ROUTE 14', 160, 240) });
 
-  // Ground contact AO pad under shelter
-  const ao = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 2.5), aoMat);
-  ao.rotation.x = -Math.PI / 2;
-  ao.position.y = 0.092;
-  g.add(ao);
-
+  // Cylindrical flanged steel support posts (zero boxy pillars!)
   for (const sx of [-1.95, 1.95]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.13, 2.72, 0.13), frameMat);
-    post.position.set(sx, 1.36, -0.62);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 2.74, 10), frameMat);
+    post.position.set(sx, 1.37, -0.62);
     post.castShadow = true;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.10, 0.26), frameMat);
-    base.position.set(sx, 0.12, -0.62);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.10, 12), frameMat);
+    base.position.set(sx, 0.11, -0.62);
     g.add(post, base);
   }
-  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.15, 0.08), glassMat);
+  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(3.82, 2.15, 0.06), glassMat);
   backGlass.position.set(0, 1.38, -0.62);
-  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.15, 1.45), glassMat);
+  const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.15, 1.48), glassMat);
   sideGlass.position.set(-1.95, 1.38, 0.08);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.14, 2.05), frameMat);
-  roof.position.set(0, 2.74, 0.12);
-  roof.rotation.x = -0.06;
+  // Curved cantilevered aluminum & tempered-glass shelter canopy
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-0.92, 0);
+  roofShape.quadraticCurveTo(0.18, 0.34, 1.12, -0.06);
+  roofShape.lineTo(1.12, -0.14);
+  roofShape.quadraticCurveTo(0.18, 0.24, -0.92, -0.08);
+  roofShape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 4.55, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+  roofGeo.rotateY(Math.PI / 2);
+  roofGeo.translate(-2.275, 2.72, 0.12);
+  const roof = new THREE.Mesh(roofGeo, frameMat);
   roof.castShadow = true;
-  const lightBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.95, 1.25), adMat);
-  lightBox.position.set(1.96, 1.28, 0.06);
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 0.56), benchMat);
-  bench.position.set(-0.2, 0.55, -0.18);
-  bench.castShadow = true;
+  roof.receiveShadow = true;
+
+  // Framed illuminated transit route display box
+  const adFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.02, 1.32), frameMat);
+  adFrame.position.set(1.96, 1.28, 0.06);
+  adFrame.castShadow = true;
+  const lightBox = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.86), adMat);
+  lightBox.rotation.y = Math.PI / 2;
+  lightBox.position.set(2.045, 1.28, 0.06);
+  const lightBoxBack = lightBox.clone();
+  lightBoxBack.rotation.y = -Math.PI / 2;
+  lightBoxBack.position.x = 1.875;
+
+  // Slatted wooden bench on contoured steel brackets
+  for (const bz of [-0.34, -0.18, -0.02]) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.065, 0.12), benchMat);
+    slat.position.set(-0.2, 0.56, bz);
+    slat.castShadow = true;
+    g.add(slat);
+  }
   for (const bx of [-1.1, 0.7]) {
-    const bLeg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.48, 0.48), frameMat);
-    bLeg.position.set(bx, 0.28, -0.18);
+    const bLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.50, 8), frameMat);
+    bLeg.position.set(bx, 0.29, -0.18);
     g.add(bLeg);
   }
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 0.10), signMat);
-  sign.position.set(0, 2.98, 0.88);
-  g.add(backGlass, sideGlass, roof, lightBox, bench, sign);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.44, 0.09), signMat);
+  sign.position.set(0, 2.98, 0.94);
+  g.add(backGlass, sideGlass, roof, adFrame, lightBox, lightBoxBack, sign);
   return g;
 }
 
 /**
- * Builds an upgraded architectural urban Shop / Cafe storefront with textured stone plinth,
- * dark anodized mullions, warm recessed interior depth, striped awning valance, rooftop AC,
- * sidewalk planter boxes with greenery, and contact AO grounding!
+ * Builds a detailed architectural urban Shop / Cafe storefront with textured stone plinth,
+ * pilasters, stepped cornice, curved fabric awning with steel rods, entrance door,
+ * warm recessed interior, HVAC fan unit, and tapered planters with multi-cluster shrubs.
  */
 export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   const g = new THREE.Group();
   const pbr = getPBRKit();
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d1c7, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: pbr.concreteRoughMap, roughness: 1.0, metalness: 0.0 });
   const plinthMat = new THREE.MeshStandardMaterial({ color: 0x454d59, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.90, 0.90), roughnessMap: pbr.concreteRoughMap, roughness: 1.0, metalness: 0.0 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 1.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: pbr.brushedRoughMap, metalness: 0.92, roughness: 0.88, envMapIntensity: 2.0 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd6b064, metalness: 0.94, roughness: 0.22, envMapIntensity: 2.1 });
   const interiorMat = new THREE.MeshBasicMaterial({ color: 0x4d3c28 });
   const shelfMat = new THREE.MeshBasicMaterial({ color: 0x8f6b48 });
-  const winGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x263847, transparent: true, opacity: 0.56, metalness: 0.86, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.85 });
+  const winGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x223444, transparent: true, opacity: 0.56, metalness: 0.86, roughness: 0.035, clearcoat: 1.0, clearcoatRoughness: 0.015, envMapIntensity: 2.9 });
   const warmBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
 
-  // Striped fabric café awning texture (breaks up flat solid color slabs!)
+  // Crisp high-res striped canvas fabric awning texture
   const ac = document.createElement('canvas');
-  ac.width = 128; ac.height = 64;
+  ac.width = 256; ac.height = 128;
   const actx = ac.getContext('2d');
   const hexCss = '#' + accentHex.toString(16).padStart(6, '0');
-  for (let x = 0; x < 128; x += 32) {
+  for (let x = 0; x < 256; x += 32) {
     actx.fillStyle = (x / 32) % 2 === 0 ? hexCss : '#f0ece4';
-    actx.fillRect(x, 0, 32, 64);
+    actx.fillRect(x, 0, 32, 128);
   }
   const awningTex = new THREE.CanvasTexture(ac);
   awningTex.colorSpace = THREE.SRGBColorSpace;
   awningTex.wrapS = THREE.RepeatWrapping;
-  awningTex.repeat.set(3, 1);
-  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.74 });
-  const signTex = makeSignTexture('#141a24', hexCss, label, '', 192, 48);
-  const aoMat = new THREE.MeshBasicMaterial({ color: 0x0a0d14, transparent: true, opacity: 0.38, depthWrite: false });
-  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2f6e3c, roughness: 0.84 });
+  awningTex.anisotropy = 8;
+  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.78 });
+  const signTex = makeSignTexture('#141a24', hexCss, label, '', 256, 64);
+  const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2c6e3a, roughness: 0.82 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.96 });
 
-  // Contact AO shadow strip along storefront base on sidewalk
-  const baseAo = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 6.4), aoMat);
-  baseAo.rotation.x = -Math.PI / 2;
-  baseAo.position.set(0, 0.095, 0.6);
-  g.add(baseAo);
-
-  // Main textured stucco body + dark stone plinth base + recessed cornice band
+  // Main textured stucco body + dark stone plinth + stepped cornice + architectural side pilasters
   const body = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.5, 5.2), wallMat);
   body.position.y = 2.25;
   body.castShadow = true;
   body.receiveShadow = true;
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.72, 0.56, 5.32), plinthMat);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(9.74, 0.56, 5.34), plinthMat);
   plinth.position.y = 0.28;
   plinth.receiveShadow = true;
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(9.95, 0.42, 5.55), trimMat);
-  parapet.position.y = 4.60;
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(9.96, 0.34, 5.56), trimMat);
+  parapet.position.y = 4.56;
   parapet.castShadow = true;
+  const corniceLip = new THREE.Mesh(new THREE.BoxGeometry(10.16, 0.14, 5.74), plinthMat);
+  corniceLip.position.y = 4.78;
+  corniceLip.castShadow = true;
+  for (const px of [-4.65, 4.65]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.46, 4.5, 0.28), plinthMat);
+    pil.position.set(px, 2.25, 2.66);
+    pil.castShadow = true;
+    pil.receiveShadow = true;
+    g.add(pil);
+  }
 
-  // Rooftop mechanical HVAC unit
-  const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 1.5), plinthMat);
-  hvac.position.set(2.2, 5.12, -0.6);
+  // Detailed rooftop mechanical HVAC unit with circular fan shroud collar
+  const hvac = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.92, 1.5), plinthMat);
+  hvac.position.set(2.2, 5.10, -0.6);
   hvac.castShadow = true;
-  g.add(body, plinth, parapet, hvac);
+  const fanShroud = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.18, 12), trimMat);
+  fanShroud.position.set(2.2, 5.62, -0.6);
+  g.add(body, plinth, parapet, corniceLip, hvac, fanShroud);
 
   // Warm recessed interior backing + glowing pendant lights behind reflective shop glass
   const interior = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.25), interiorMat);
@@ -293,7 +317,7 @@ export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   shelf.position.set(0, 1.38, 2.62);
   g.add(interior, shelf);
   for (const px of [-2.2, 0, 2.2]) {
-    const pendant = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), warmBulbMat);
+    const pendant = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.16, 10), warmBulbMat);
     pendant.position.set(px, 2.38, 2.63);
     g.add(pendant);
   }
@@ -301,40 +325,66 @@ export function buildStorefrontRow(label = 'CAFE', accentHex = 0xff6b35) {
   winGlass.position.set(0, 1.62, 2.65);
   g.add(winGlass);
 
-  // Crisp anodized mullions + entrance doorway + sill
+  // Crisp anodized mullions + central brass-handled entrance door + stone sill
   for (const mx of [-3.6, -1.2, 1.2, 3.6]) {
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.38, 0.14), trimMat);
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.38, 0.14), trimMat);
     mullion.position.set(mx, 1.62, 2.68);
     g.add(mullion);
   }
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(7.48, 0.18, 0.24), trimMat);
+  const doorHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.56, 8), brassMat);
+  doorHandle.position.set(0.28, 1.36, 2.74);
+  const kickPlate = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.22, 0.06), trimMat);
+  kickPlate.position.set(0, 0.62, 2.70);
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(7.52, 0.18, 0.26), plinthMat);
   sill.position.set(0, 0.48, 2.69);
-  g.add(sill);
+  g.add(doorHandle, kickPlate, sill);
 
-  // Angled striped fabric awning + front valance drop
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.14, 1.95), awningMat);
-  awning.position.set(0, 2.98, 3.30);
-  awning.rotation.x = 0.28;
+  // Curved barrel-front fabric café awning + steel support rods
+  const awShape = new THREE.Shape();
+  awShape.moveTo(0, 0.42);
+  awShape.quadraticCurveTo(1.18, 0.34, 1.72, -0.32);
+  awShape.lineTo(1.72, -0.56);
+  awShape.lineTo(1.66, -0.56);
+  awShape.lineTo(1.66, -0.32);
+  awShape.quadraticCurveTo(1.14, 0.26, 0, 0.34);
+  awShape.closePath();
+  const awGeo = new THREE.ExtrudeGeometry(awShape, { depth: 8.85, bevelEnabled: false, curveSegments: 8 });
+  awGeo.rotateY(-Math.PI / 2);
+  awGeo.translate(4.425, 2.95, 2.62);
+  const awning = new THREE.Mesh(awGeo, awningMat);
   awning.castShadow = true;
-  const valance = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.28, 0.06), awningMat);
-  valance.position.set(0, 2.58, 4.21);
-  g.add(awning, valance);
+  awning.receiveShadow = true;
+  g.add(awning);
+  for (const rx of [-4.15, 0, 4.15]) {
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.35, 6), trimMat);
+    rod.position.set(rx, 2.66, 3.25);
+    rod.rotation.x = 1.08;
+    g.add(rod);
+  }
 
   // Framed fascia signboard
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.88, 0.20), new THREE.MeshBasicMaterial({ map: signTex }));
-  sign.position.set(0, 3.92, 2.70);
-  g.add(sign);
+  const signFrame = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.96, 0.16), trimMat);
+  signFrame.position.set(0, 3.94, 2.66);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.56, 0.78), new THREE.MeshBasicMaterial({ map: signTex }));
+  sign.position.set(0, 3.94, 2.75);
+  g.add(signFrame, sign);
 
-  // Flanking sidewalk stone planter boxes filled with lush rounded greenery!
+  // Flanking tapered octagonal stone planters with multi-lobe sculpted shrubbery
   for (const px of [-4.15, 4.15]) {
-    const pot = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.56, 0.85), plinthMat);
-    pot.position.set(px, 0.36, 3.25);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.42, 0.56, 8), plinthMat);
+    pot.position.set(px, 0.34, 3.28);
     pot.castShadow = true;
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), shrubMat);
-    bush.scale.set(1.15, 0.78, 0.90);
-    bush.position.set(px, 0.78, 3.25);
-    bush.castShadow = true;
-    g.add(pot, bush);
+    pot.receiveShadow = true;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.06, 8), soilMat);
+    soil.position.set(px, 0.61, 3.28);
+    g.add(pot, soil);
+    for (const [bx, by, bz, br] of [[0, 0.86, 0, 0.36], [-0.22, 0.76, 0.14, 0.25], [0.22, 0.78, -0.10, 0.24]]) {
+      const lobe = new THREE.Mesh(new THREE.SphereGeometry(br, 10, 8), shrubMat);
+      lobe.scale.set(1.08, 0.86, 1.04);
+      lobe.position.set(px + bx, by, 3.28 + bz);
+      lobe.castShadow = true;
+      g.add(lobe);
+    }
   }
 
   return g;

@@ -64,7 +64,7 @@ export function heightCanvasToNormalTexture(heightCanvas, strength = 1.6, wrapS 
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -142,7 +142,7 @@ export function createWetPuddleMask(size = 256, seed = 612, lanes = 2) {
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -591,7 +591,7 @@ export function createRoadTextures(isTwoWay = false) {
   roughMap.colorSpace = THREE.NoColorSpace;
   roughMap.wrapS = THREE.ClampToEdgeWrapping;
   roughMap.wrapT = THREE.RepeatWrapping;
-  roughMap.anisotropy = 4;
+  roughMap.anisotropy = 8;
 
   // --- Silky Fine-Aggregate Height -> Sobel Normal Map (512x512) ---
   const bumpCanvas = document.createElement('canvas');
@@ -698,7 +698,7 @@ export function createRoadTextures(isTwoWay = false) {
   bumpMap.wrapT = THREE.RepeatWrapping;
 
   const normalMap = heightCanvasToNormalTexture(bumpCanvas, 2.0, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
-  normalMap.anisotropy = 4;
+  normalMap.anisotropy = 8;
 
   const wetMap = createWetPuddleMask(256, isTwoWay ? 619 : 612, 4);
 
@@ -1191,7 +1191,7 @@ export function createBuildingMaterialMaps(variant = 0) {
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.wrapS = THREE.RepeatWrapping;
   colorMap.wrapT = THREE.RepeatWrapping;
-  colorMap.anisotropy = 4;
+  colorMap.anisotropy = 8;
 
   const emissiveMap = new THREE.CanvasTexture(ec);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
@@ -1202,16 +1202,16 @@ export function createBuildingMaterialMaps(variant = 0) {
   roughMap.colorSpace = THREE.NoColorSpace;
   roughMap.wrapS = THREE.RepeatWrapping;
   roughMap.wrapT = THREE.RepeatWrapping;
-  roughMap.anisotropy = 4;
+  roughMap.anisotropy = 8;
 
   const metalMap = new THREE.CanvasTexture(mc);
   metalMap.colorSpace = THREE.NoColorSpace;
   metalMap.wrapS = THREE.RepeatWrapping;
   metalMap.wrapT = THREE.RepeatWrapping;
-  metalMap.anisotropy = 4;
+  metalMap.anisotropy = 8;
 
   const normalMap = heightCanvasToNormalTexture(hc, 2.6, THREE.RepeatWrapping, THREE.RepeatWrapping);
-  normalMap.anisotropy = 4;
+  normalMap.anisotropy = 8;
 
   // Baked procedural architectural AO map (darkens deep window recesses, sills, overhangs & story seams)
   const aoC = document.createElement('canvas');
@@ -1240,7 +1240,7 @@ export function createBuildingMaterialMaps(variant = 0) {
   aoMap.colorSpace = THREE.NoColorSpace;
   aoMap.wrapS = THREE.RepeatWrapping;
   aoMap.wrapT = THREE.RepeatWrapping;
-  aoMap.anisotropy = 4;
+  aoMap.anisotropy = 8;
 
   return { colorMap, emissiveMap, roughMap, metalMap, normalMap, aoMap };
 }
@@ -1772,7 +1772,7 @@ export function createCityRoadTextures() {
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.wrapS = THREE.ClampToEdgeWrapping;
   colorMap.wrapT = THREE.RepeatWrapping;
-  colorMap.anisotropy = 4;
+  colorMap.anisotropy = 8;
 
   // Higher matte mineral roughness (stops asphalt from looking like shiny plastic in daylight!)
   const rs = 256;
@@ -1820,7 +1820,7 @@ export function createCityRoadTextures() {
   roughMap.colorSpace = THREE.NoColorSpace;
   roughMap.wrapS = THREE.ClampToEdgeWrapping;
   roughMap.wrapT = THREE.RepeatWrapping;
-  roughMap.anisotropy = 4;
+  roughMap.anisotropy = 8;
 
   // Detailed mineral grain + hairline crack + patch seam height -> Sobel normal map (512x512)
   const hs = 512;
@@ -1892,7 +1892,7 @@ export function createCityRoadTextures() {
   hctx.fillRect(hs * 0.5 + 4, 0, 6, hs);
 
   const normalMap = heightCanvasToNormalTexture(hc, 2.05, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
-  normalMap.anisotropy = 4;
+  normalMap.anisotropy = 8;
 
   const wetMap = createWetPuddleMask(256, 731, 2);
 
@@ -1997,16 +1997,16 @@ export function createSidewalkMaps() {
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.wrapS = THREE.RepeatWrapping;
   colorMap.wrapT = THREE.RepeatWrapping;
-  colorMap.anisotropy = 4;
+  colorMap.anisotropy = 8;
 
   const roughMap = new THREE.CanvasTexture(rc);
   roughMap.colorSpace = THREE.NoColorSpace;
   roughMap.wrapS = THREE.RepeatWrapping;
   roughMap.wrapT = THREE.RepeatWrapping;
-  roughMap.anisotropy = 4;
+  roughMap.anisotropy = 8;
 
   const normalMap = heightCanvasToNormalTexture(hc, 2.25, THREE.RepeatWrapping, THREE.RepeatWrapping);
-  normalMap.anisotropy = 4;
+  normalMap.anisotropy = 8;
 
   return { colorMap, roughMap, normalMap };
 }

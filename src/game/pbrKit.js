@@ -99,10 +99,10 @@ export function getPBRKit() {
   const frRand = makeRand(909);
   for (let i = 0; i < frd.length; i += 4) {
     const r = frRand();
-    // Base glossy metallic coat ~0.16 (41); scattered micro-flakes dip smoother (26) or scatter brighter (78)
-    let v = 42 + Math.floor((r - 0.5) * 14);
-    if (frRand() < 0.08) v = 24;
-    else if (frRand() < 0.06) v = 84;
+    // Smooth clean metallic base ~0.16 (41) with ultra-subtle micro-sparkle (zero harsh grain!)
+    let v = 41 + Math.floor((r - 0.5) * 8);
+    if (frRand() < 0.03) v = 30;
+    else if (frRand() < 0.025) v = 56;
     frd[i] = v; frd[i + 1] = v; frd[i + 2] = v; frd[i + 3] = 255;
   }
   flakeRCtx.putImageData(frImg, 0, 0);

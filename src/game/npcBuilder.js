@@ -13,97 +13,124 @@ const SHOE_COLOR = 0x1a1d24;
 
 function makeFaceTexture(skinHex) {
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
+  c.width = 128;
+  c.height = 128;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#' + skinHex.toString(16).padStart(6, '0');
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillRect(0, 0, 128, 128);
 
-  // Subtle shading under chin/brows
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ctx.fillRect(10, 18, 16, 4);
-  ctx.fillRect(38, 18, 16, 4);
-
-  // Expressive eyes (white sclera + dark iris + highlight)
-  for (const ex of [20, 44]) {
-    ctx.fillStyle = '#f8fbff';
-    ctx.fillRect(ex - 5, 25, 10, 6);
-    ctx.fillStyle = '#1b1d22';
-    ctx.fillRect(ex - 2.5, 25.5, 5, 5.5);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(ex - 1, 26, 2, 2);
+  // Soft brow & cheek contour shading (smooth radial gradients — zero blocky pixels!)
+  for (const cx of [28, 100]) {
+    const blush = ctx.createRadialGradient(cx, 74, 2, cx, 74, 22);
+    blush.addColorStop(0, 'rgba(185,78,68,0.16)');
+    blush.addColorStop(1, 'rgba(185,78,68,0)');
+    ctx.fillStyle = blush;
+    ctx.beginPath(); ctx.arc(cx, 74, 22, 0, Math.PI * 2); ctx.fill();
   }
-  // Eyebrows
-  ctx.fillStyle = 'rgba(32,20,14,0.85)';
-  ctx.fillRect(14, 21, 12, 2.6);
-  ctx.fillRect(38, 21, 12, 2.6);
 
-  // Nose shadow
-  ctx.fillStyle = 'rgba(65,30,15,0.22)';
-  ctx.fillRect(30, 32, 4, 8);
+  // Smooth expressive eyes with almond sclera, iris, pupil, and bright specular catchlight
+  for (const ex of [42, 86]) {
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    ctx.beginPath(); ctx.ellipse(ex, 46, 15, 7, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f6f9fc';
+    ctx.beginPath(); ctx.ellipse(ex, 53, 12, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4b3b2c';
+    ctx.beginPath(); ctx.arc(ex, 53.5, 5.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#12141a';
+    ctx.beginPath(); ctx.arc(ex, 53.5, 3.0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex - 2, 51.5, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
 
-  // Natural smile
-  ctx.strokeStyle = 'rgba(92,42,36,0.72)';
-  ctx.lineWidth = 2.2;
+  // Smooth curved eyebrows
+  ctx.strokeStyle = 'rgba(32,20,14,0.82)';
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(28, 41); ctx.quadraticCurveTo(42, 36, 56, 40); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(72, 40); ctx.quadraticCurveTo(86, 36, 100, 41); ctx.stroke();
+
+  // Subtle sculpted nose bridge shadow
+  const nose = ctx.createLinearGradient(58, 56, 70, 82);
+  nose.addColorStop(0, 'rgba(70,34,18,0.02)');
+  nose.addColorStop(0.6, 'rgba(70,34,18,0.16)');
+  nose.addColorStop(1, 'rgba(70,34,18,0.24)');
+  ctx.fillStyle = nose;
+  ctx.beginPath(); ctx.ellipse(64, 71, 4.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Smooth natural mouth
+  ctx.strokeStyle = 'rgba(110,48,42,0.75)';
+  ctx.lineWidth = 3.6;
   ctx.beginPath();
-  ctx.arc(32, 41, 7, 0.2, Math.PI - 0.2);
+  ctx.arc(64, 80, 13, 0.25, Math.PI - 0.25);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
 function ensureCache() {
   if (sharedNpcCache) return sharedNpcCache;
 
-  const headGeo = new THREE.SphereGeometry(0.145, 12, 10);
+  const headGeo = new THREE.SphereGeometry(0.145, 16, 14);
   headGeo.scale(0.95, 1.08, 0.98);
-  const neckGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.10, 8);
-  const hairCapGeo = new THREE.SphereGeometry(0.154, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const neckGeo = new THREE.CylinderGeometry(0.056, 0.068, 0.11, 12);
+  const hairCapGeo = new THREE.SphereGeometry(0.153, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
   hairCapGeo.scale(0.98, 1.06, 1.02);
-  const hairBackGeo = new THREE.CylinderGeometry(0.135, 0.145, 0.20, 8);
-  const ponytailGeo = new THREE.CylinderGeometry(0.048, 0.032, 0.24, 6);
-  const capBrimGeo = new THREE.BoxGeometry(0.22, 0.03, 0.17);
-  const torsoGeo = new THREE.CylinderGeometry(0.185, 0.155, 0.54, 10);
+  const hairBackGeo = new THREE.CylinderGeometry(0.132, 0.146, 0.20, 12);
+  const ponytailGeo = new THREE.CylinderGeometry(0.048, 0.030, 0.24, 10);
+  const capBrimGeo = new THREE.CylinderGeometry(0.145, 0.155, 0.025, 14, 1, false, -Math.PI * 0.45, Math.PI * 0.9);
+  capBrimGeo.rotateY(Math.PI * 0.5);
+  const torsoGeo = new THREE.CylinderGeometry(0.188, 0.156, 0.54, 14);
   torsoGeo.scale(1.12, 1.0, 0.68);
-  const shoulderGeo = new THREE.SphereGeometry(0.088, 8, 6);
-  const pelvisGeo = new THREE.CylinderGeometry(0.155, 0.165, 0.16, 10);
+  const collarGeo = new THREE.TorusGeometry(0.072, 0.018, 6, 14);
+  collarGeo.rotateX(Math.PI / 2);
+  const beltGeo = new THREE.CylinderGeometry(0.160, 0.160, 0.048, 14);
+  beltGeo.scale(1.11, 1.0, 0.72);
+  const shoulderGeo = new THREE.SphereGeometry(0.090, 12, 10);
+  const pelvisGeo = new THREE.CylinderGeometry(0.156, 0.166, 0.16, 14);
   pelvisGeo.scale(1.10, 1.0, 0.72);
-  const armGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.44, 8);
+  const armGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.44, 12);
   armGeo.translate(0, -0.22, 0);
-  const handGeo = new THREE.SphereGeometry(0.048, 8, 6);
+  const handGeo = new THREE.SphereGeometry(0.047, 10, 8);
   handGeo.translate(0, -0.45, 0);
-  const legGeo = new THREE.CylinderGeometry(0.072, 0.055, 0.58, 8);
+  const legGeo = new THREE.CylinderGeometry(0.073, 0.054, 0.58, 12);
   legGeo.translate(0, -0.29, 0);
-  const shoeGeo = new THREE.BoxGeometry(0.13, 0.085, 0.23);
+  // Sculpted rounded sneaker silhouette instead of a rectangular shoe box!
+  const shoeGeo = new THREE.SphereGeometry(0.068, 12, 8);
+  shoeGeo.scale(0.95, 0.62, 1.75);
   shoeGeo.translate(0, -0.59, 0.045);
-  const bagGeo = new THREE.BoxGeometry(0.16, 0.24, 0.09);
+  // Rounded leather tote / shopping bag & tapered contoured backpack
+  const bagGeo = new THREE.CylinderGeometry(0.072, 0.088, 0.24, 10);
+  bagGeo.scale(0.68, 1.0, 1.15);
   bagGeo.translate(0, -0.56, 0);
-  const packGeo = new THREE.BoxGeometry(0.26, 0.34, 0.13);
-  const cupGeo = new THREE.CylinderGeometry(0.04, 0.03, 0.11, 8);
+  const packGeo = new THREE.SphereGeometry(0.145, 12, 10);
+  packGeo.scale(0.92, 1.18, 0.52);
+  const cupGeo = new THREE.CylinderGeometry(0.04, 0.03, 0.11, 10);
   cupGeo.translate(0, -0.47, 0.08);
   const shadowGeo = new THREE.CircleGeometry(0.46, 16);
   shadowGeo.rotateX(-Math.PI / 2);
 
-  const skinMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68 }));
-  const faceMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(hex), roughness: 0.68 }));
-  const hairMats = HAIR_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.80 }));
-  const shirtMats = SHIRT_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.76 }));
+  const skinMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62 }));
+  const faceMats = SKIN_TONES.map((hex) => new THREE.MeshStandardMaterial({ map: makeFaceTexture(hex), roughness: 0.62 }));
+  const hairMats = HAIR_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 }));
+  const shirtMats = SHIRT_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78 }));
   const pantsMats = PANTS_COLORS.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.86 }));
-  const shoeMat = new THREE.MeshStandardMaterial({ color: SHOE_COLOR, roughness: 0.72 });
-  const bagMat = new THREE.MeshStandardMaterial({ color: 0xe6a117, roughness: 0.65 });
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.82 });
-  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.4 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: SHOE_COLOR, roughness: 0.58 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x221c18, roughness: 0.45, metalness: 0.15 });
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0xc98a22, roughness: 0.52 });
+  const packMat = new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.80 });
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.35 });
   const shadowMat = new THREE.MeshBasicMaterial({ color: 0x0b0e14, transparent: true, opacity: 0.42, depthWrite: false });
 
   sharedNpcCache = {
     geo: {
       headGeo, neckGeo, hairCapGeo, hairBackGeo, ponytailGeo, capBrimGeo,
-      torsoGeo, shoulderGeo, pelvisGeo, armGeo, handGeo, legGeo, shoeGeo,
+      torsoGeo, collarGeo, beltGeo, shoulderGeo, pelvisGeo, armGeo, handGeo, legGeo, shoeGeo,
       bagGeo, packGeo, cupGeo, shadowGeo
     },
-    mat: { skinMats, faceMats, hairMats, shirtMats, pantsMats, shoeMat, bagMat, packMat, cupMat, shadowMat }
+    mat: { skinMats, faceMats, hairMats, shirtMats, pantsMats, shoeMat, beltMat, bagMat, packMat, cupMat, shadowMat }
   };
   return sharedNpcCache;
 }
@@ -156,7 +183,11 @@ export function buildHumanNPC(seed = 0, propKind = 'none') {
   shR.castShadow = true;
   const neck = new THREE.Mesh(c.geo.neckGeo, skinMat);
   neck.position.set(0, 0.68, 0);
-  body.add(pelvis, torso, shL, shR, neck);
+  const collar = new THREE.Mesh(c.geo.collarGeo, shirtMat);
+  collar.position.set(0, 0.645, 0);
+  const belt = new THREE.Mesh(c.geo.beltGeo, c.mat.beltMat);
+  belt.position.set(0, 0.125, 0);
+  body.add(pelvis, torso, shL, shR, neck, collar, belt);
 
   if (propKind === 'backpack') {
     const pack = new THREE.Mesh(c.geo.packGeo, c.mat.packMat);

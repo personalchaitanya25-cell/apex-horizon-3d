@@ -93,13 +93,15 @@ export function sampleProceduralHeight(x, z) {
   const meadow = fbm2D(x * 0.011, z * 0.011, 4) * 0.5 + 0.5;
   const hillH = (meadow * meadow) * 9.5;
 
-  // Dramatic sculpted ridged mountain peaks ringing the horizon with strata variation
-  const ridge = ridged2D(x * 0.0062 + 4.2, z * 0.0062 - 1.8, 4);
-  const subRidge = ridged2D(x * 0.015 - 2.1, z * 0.015 + 3.4, 2);
-  const detail = fbm2D(x * 0.024, z * 0.024, 2) * 3.8;
-  const mtnH = mountainWeight * (ridge * 68.0 + subRidge * 14.0 + Math.max(-1.2, detail));
+  // Broad, majestic coastal mountain range (avoids sharp needle-cone spikes!)
+  const massif = fbm2D(x * 0.0044 + 1.9, z * 0.0044 - 2.3, 4) * 0.5 + 0.5;
+  const ridgeRaw = ridged2D(x * 0.0052 + 4.2, z * 0.0052 - 1.8, 3);
+  const softRidge = ridgeRaw * (0.45 + 0.55 * massif); // round off razor-sharp pyramid tips
+  const foothills = (fbm2D(x * 0.013 - 2.1, z * 0.013 + 3.4, 3) * 0.5 + 0.5) * 9.5;
+  const detail = fbm2D(x * 0.022, z * 0.022, 2) * 2.6;
+  const mtnH = mountainWeight * (massif * 26.0 + softRidge * 24.0 + foothills + detail);
 
-  return -0.05 + mask * (hillH * 0.72 + mtnH);
+  return -0.05 + mask * (hillH * 0.65 + mtnH);
 }
 
 function writeVertexColor(out, idx, h, slope, palette, nVar) {
