@@ -181,6 +181,7 @@ export class RaceController {
 
     this.engine.sound.unlock();
     this.engine.sound.setPaused(false);
+    this.engine.sound.playIgnitionBark?.();
     this.updateStandings();
     this.engine.cb.onRaceCountdown?.({ text: '3', phase: 'countdown' });
   }

@@ -77,162 +77,118 @@ export function getPBRKit() {
   }
   const tireNormalMap = heightCanvasToNormalTexture(tireC, 1.9);
 
-  // 3) Subtle Metallic Micro-Flake + Automotive Panel Seam & Clearcoat Orange-Peel normal maps
+  // 3) Smooth Automotive Clearcoat & Clean Panel Seam maps (ZERO per-pixel sand noise/sparkle!)
   const flakeC = makeCanvas(128);
   const flakeCtx = flakeC.getContext('2d');
-  const fImg = flakeCtx.createImageData(128, 128);
-  const fd = fImg.data;
-  const fRand = makeRand(707);
-  for (let i = 0; i < fd.length; i += 4) {
-    const v = 108 + Math.floor(fRand() * 44);
-    fd[i] = v; fd[i + 1] = v; fd[i + 2] = v; fd[i + 3] = 255;
-  }
-  flakeCtx.putImageData(fImg, 0, 0);
-  const carFlakeNormalMap = heightCanvasToNormalTexture(flakeC, 0.45);
-  carFlakeNormalMap.repeat.set(6, 6);
+  flakeCtx.fillStyle = 'rgb(128,128,128)';
+  flakeCtx.fillRect(0, 0, 128, 128);
+  const carFlakeNormalMap = heightCanvasToNormalTexture(flakeC, 0.08);
+  carFlakeNormalMap.repeat.set(2, 2);
 
-  // Subtle automotive metallic flake roughness map (256x256: glossy clearcoat base + sparkling micro-flake speckles)
-  const flakeRC = makeCanvas(256);
+  // Clean uniform satin-gloss metallic roughness map (128x128: silky ~0.18 with tiny soft variation)
+  const flakeRC = makeCanvas(128);
   const flakeRCtx = flakeRC.getContext('2d');
-  const frImg = flakeRCtx.createImageData(256, 256);
-  const frd = frImg.data;
-  const frRand = makeRand(909);
-  for (let i = 0; i < frd.length; i += 4) {
-    const r = frRand();
-    // Smooth clean metallic base ~0.16 (41) with ultra-subtle micro-sparkle (zero harsh grain!)
-    let v = 41 + Math.floor((r - 0.5) * 8);
-    if (frRand() < 0.03) v = 30;
-    else if (frRand() < 0.025) v = 56;
-    frd[i] = v; frd[i + 1] = v; frd[i + 2] = v; frd[i + 3] = 255;
-  }
-  flakeRCtx.putImageData(frImg, 0, 0);
+  const frGrad = flakeRCtx.createLinearGradient(0, 0, 128, 128);
+  frGrad.addColorStop(0, 'rgb(44,44,44)');
+  frGrad.addColorStop(0.5, 'rgb(52,52,52)');
+  frGrad.addColorStop(1, 'rgb(44,44,44)');
+  flakeRCtx.fillStyle = frGrad;
+  flakeRCtx.fillRect(0, 0, 128, 128);
   const carFlakeRoughMap = new THREE.CanvasTexture(flakeRC);
   carFlakeRoughMap.colorSpace = THREE.NoColorSpace;
   carFlakeRoughMap.wrapS = THREE.RepeatWrapping;
   carFlakeRoughMap.wrapT = THREE.RepeatWrapping;
-  carFlakeRoughMap.repeat.set(6, 6);
+  carFlakeRoughMap.repeat.set(2, 2);
   carFlakeRoughMap.anisotropy = 4;
 
-  // Subtle automotive body-panel shut-line seams + micro-flake base (256x256)
+  // Clean smooth automotive panel seams (NO random pixel noise)
   const panelC = makeCanvas(256);
   const pCtx = panelC.getContext('2d');
   pCtx.fillStyle = 'rgb(138,138,138)';
   pCtx.fillRect(0, 0, 256, 256);
-  const pImg = pCtx.getImageData(0, 0, 256, 256);
-  const pd = pImg.data;
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const wave = Math.sin((x / 256) * Math.PI * 8) * Math.cos((y / 256) * Math.PI * 8) * 6;
-      const v = Math.max(0, Math.min(255, Math.round(138 + wave + (fRand() - 0.5) * 20)));
-      const idx = (y * 256 + x) * 4;
-      pd[idx] = v; pd[idx + 1] = v; pd[idx + 2] = v; pd[idx + 3] = 255;
-    }
-  }
-  pCtx.putImageData(pImg, 0, 0);
-  // Crisp beveled panel shut-lines (hood/door/fender joints)
-  pCtx.strokeStyle = 'rgba(42,42,42,0.82)';
+  pCtx.strokeStyle = 'rgba(72,72,72,0.55)';
   pCtx.lineWidth = 2;
   pCtx.strokeRect(1, 1, 254, 126);
   pCtx.strokeRect(1, 129, 126, 126);
   pCtx.strokeRect(129, 129, 126, 126);
-  const carPanelNormalMap = heightCanvasToNormalTexture(panelC, 1.05);
-  carPanelNormalMap.repeat.set(2, 2);
+  const carPanelNormalMap = heightCanvasToNormalTexture(panelC, 0.35);
+  carPanelNormalMap.repeat.set(1, 1);
 
-  // Ultra-subtle periodic clearcoat orange-peel wave (128x128) for flowing liquid reflections
-  const ccC = makeCanvas(128);
+  // Ultra-subtle smooth clearcoat normal (flat silk finish for liquid car reflections)
+  const ccC = makeCanvas(64);
   const ccCtx = ccC.getContext('2d');
-  const ccImg = ccCtx.createImageData(128, 128);
-  const ccd = ccImg.data;
-  for (let y = 0; y < 128; y++) {
-    const ay = (y / 128) * Math.PI * 2;
-    for (let x = 0; x < 128; x++) {
-      const ax = (x / 128) * Math.PI * 2;
-      const peel = Math.sin(ax * 5 + Math.cos(ay * 4)) * 0.5 + Math.cos(ay * 6 - Math.sin(ax * 3)) * 0.5;
-      const v = Math.round(128 + peel * 26);
-      const idx = (y * 128 + x) * 4;
-      ccd[idx] = v; ccd[idx + 1] = v; ccd[idx + 2] = v; ccd[idx + 3] = 255;
-    }
-  }
-  ccCtx.putImageData(ccImg, 0, 0);
-  const clearcoatNormalMap = heightCanvasToNormalTexture(ccC, 0.42);
-  clearcoatNormalMap.repeat.set(4, 4);
+  ccCtx.fillStyle = 'rgb(128,128,128)';
+  ccCtx.fillRect(0, 0, 64, 64);
+  const clearcoatNormalMap = heightCanvasToNormalTexture(ccC, 0.05);
+  clearcoatNormalMap.repeat.set(1, 1);
 
-  // 4) Brushed Steel / Aluminum normal + calibrated roughness map (0.21-0.37 anisotropic metal sheen)
+  // 4) Smooth Brushed Steel / Aluminum normal + calibrated roughness map (no harsh sparkle)
   const metC = makeCanvas(128);
   const metCtx = metC.getContext('2d');
   const metRC = makeCanvas(128);
   const metRCtx = metRC.getContext('2d');
-  const mImg = metCtx.createImageData(128, 128);
-  const md = mImg.data;
-  const mrImg = metRCtx.createImageData(128, 128);
-  const mrd = mrImg.data;
   const mRand = makeRand(313);
-  for (let y = 0; y < 128; y++) {
-    const rowBase = 116 + Math.floor(mRand() * 28);
-    const rBase = 58 + Math.floor(mRand() * 28);
-    for (let x = 0; x < 128; x++) {
-      const jit = Math.floor((mRand() - 0.5) * 18);
-      const v = Math.max(0, Math.min(255, rowBase + jit));
-      const rv = Math.max(48, Math.min(102, rBase + Math.floor(jit * 0.5)));
-      const idx = (y * 128 + x) * 4;
-      md[idx] = v; md[idx + 1] = v; md[idx + 2] = v; md[idx + 3] = 255;
-      mrd[idx] = rv; mrd[idx + 1] = rv; mrd[idx + 2] = rv; mrd[idx + 3] = 255;
-    }
+  metCtx.fillStyle = 'rgb(128,128,128)';
+  metCtx.fillRect(0, 0, 128, 128);
+  metRCtx.fillStyle = 'rgb(74,74,74)';
+  metRCtx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 2) {
+    const shade = 120 + Math.floor(mRand() * 16);
+    metCtx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    metCtx.fillRect(0, y, 128, 2);
+    const rShade = 64 + Math.floor(mRand() * 20);
+    metRCtx.fillStyle = `rgb(${rShade},${rShade},${rShade})`;
+    metRCtx.fillRect(0, y, 128, 2);
   }
-  metCtx.putImageData(mImg, 0, 0);
-  metRCtx.putImageData(mrImg, 0, 0);
-  const brushedNormalMap = heightCanvasToNormalTexture(metC, 0.95);
+  const brushedNormalMap = heightCanvasToNormalTexture(metC, 0.32);
   const brushedRoughMap = new THREE.CanvasTexture(metRC);
   brushedRoughMap.colorSpace = THREE.NoColorSpace;
   brushedRoughMap.wrapS = THREE.RepeatWrapping;
   brushedRoughMap.wrapT = THREE.RepeatWrapping;
   brushedRoughMap.anisotropy = 4;
 
-  // 5) Detailed Weathered Precast Concrete normal + calibrated matte roughness map (256x256: 0.78-0.97!)
+  // 5) Smooth Architectural Precast Concrete normal + matte roughness map (NO static noise!)
   const concC = makeCanvas(256);
   const concCtx = concC.getContext('2d');
   const concRC = makeCanvas(256);
   const concRCtx = concRC.getContext('2d');
-  const cImg = concCtx.createImageData(256, 256);
-  const cd = cImg.data;
-  const crImg = concRCtx.createImageData(256, 256);
-  const crd = crImg.data;
+  concCtx.fillStyle = 'rgb(138,138,138)';
+  concCtx.fillRect(0, 0, 256, 256);
+  concRCtx.fillStyle = 'rgb(218,218,218)';
+  concRCtx.fillRect(0, 0, 256, 256);
   const cRand = makeRand(404);
-  for (let i = 0; i < cd.length; i += 4) {
-    let v = 132 + Math.floor((cRand() - 0.5) * 48);
-    let rv = 216 + Math.floor((cRand() - 0.5) * 30);
-    if (cRand() < 0.04) { v -= 38; rv += 24; } // concrete air void pit is rougher
-    v = Math.max(30, Math.min(235, v));
-    rv = Math.max(190, Math.min(250, rv));
-    cd[i] = v; cd[i + 1] = v; cd[i + 2] = v; cd[i + 3] = 255;
-    crd[i] = rv; crd[i + 1] = rv; crd[i + 2] = rv; crd[i + 3] = 255;
+  // Broad soft mottled concrete blotches instead of per-pixel TV static
+  for (let i = 0; i < 42; i++) {
+    const x = cRand() * 256;
+    const y = cRand() * 256;
+    const r = 18 + cRand() * 36;
+    const g = concCtx.createRadialGradient(x, y, 2, x, y, r);
+    const v = 124 + Math.floor(cRand() * 28);
+    g.addColorStop(0, `rgba(${v},${v},${v},0.34)`);
+    g.addColorStop(1, 'rgba(138,138,138,0)');
+    concCtx.fillStyle = g;
+    concCtx.fillRect(x - r, y - r, r * 2, r * 2);
+
+    const rg = concRCtx.createRadialGradient(x, y, 2, x, y, r);
+    const rv = 204 + Math.floor(cRand() * 32);
+    rg.addColorStop(0, `rgba(${rv},${rv},${rv},0.32)`);
+    rg.addColorStop(1, 'rgba(218,218,218,0)');
+    concRCtx.fillStyle = rg;
+    concRCtx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  concCtx.putImageData(cImg, 0, 0);
-  concRCtx.putImageData(crImg, 0, 0);
-  // Precast panel expansion seams + subtle tie-holes (rougher inside joints)
-  concCtx.fillStyle = 'rgba(34,34,34,0.82)';
+  // Clean precast expansion seams & subtle tie-holes
+  concCtx.fillStyle = 'rgba(72,72,72,0.58)';
   concCtx.fillRect(0, 126, 256, 3);
   concCtx.fillRect(126, 0, 3, 256);
-  concRCtx.fillStyle = 'rgb(248,248,248)';
+  concRCtx.fillStyle = 'rgb(242,242,242)';
   concRCtx.fillRect(0, 126, 256, 3);
   concRCtx.fillRect(126, 0, 3, 256);
   for (const [tx, ty] of [[28, 28], [100, 28], [156, 28], [228, 28], [28, 100], [100, 100], [156, 156], [228, 228]]) {
     concCtx.beginPath();
-    concCtx.arc(tx, ty, 3, 0, Math.PI * 2);
+    concCtx.arc(tx, ty, 2.5, 0, Math.PI * 2);
     concCtx.fill();
-    concRCtx.beginPath();
-    concRCtx.arc(tx, ty, 3, 0, Math.PI * 2);
-    concRCtx.fill();
   }
-  // Hairline stucco crack
-  concCtx.strokeStyle = 'rgba(42,42,42,0.75)';
-  concCtx.lineWidth = 1.4;
-  concCtx.beginPath();
-  concCtx.moveTo(160, 180);
-  concCtx.lineTo(188, 206);
-  concCtx.lineTo(222, 218);
-  concCtx.stroke();
-  const concreteNormalMap = heightCanvasToNormalTexture(concC, 2.05);
+  const concreteNormalMap = heightCanvasToNormalTexture(concC, 0.72);
   concreteNormalMap.repeat.set(2, 2);
   const concreteRoughMap = new THREE.CanvasTexture(concRC);
   concreteRoughMap.colorSpace = THREE.NoColorSpace;
@@ -241,10 +197,10 @@ export function getPBRKit() {
   concreteRoughMap.repeat.set(2, 2);
   concreteRoughMap.anisotropy = 4;
 
-  // 5b) Running-Bond Brick Masonry normal map (256x256: recessed mortar joints + per-brick relief)
+  // 5b) Clean Running-Bond Brick Masonry normal map (soft mortar relief, zero shimmer)
   const brickC = makeCanvas(256);
   const brkCtx = brickC.getContext('2d');
-  brkCtx.fillStyle = 'rgb(48,48,48)';
+  brkCtx.fillStyle = 'rgb(90,90,90)';
   brkCtx.fillRect(0, 0, 256, 256);
   const brkRand = makeRand(612);
   const brH = 16;
@@ -252,33 +208,32 @@ export function getPBRKit() {
   for (let by = 0; by < 256; by += brH) {
     const off = ((by / brH) % 2) * 21;
     for (let bx = -brW; bx < 256 + brW; bx += brW) {
-      const hv = 194 + Math.floor((brkRand() - 0.5) * 34);
+      const hv = 176 + Math.floor((brkRand() - 0.5) * 18);
       brkCtx.fillStyle = `rgb(${hv},${hv},${hv})`;
       brkCtx.fillRect(bx + off + 2, by + 2, brW - 4, brH - 4);
     }
   }
-  const brickNormalMap = heightCanvasToNormalTexture(brickC, 2.35);
+  const brickNormalMap = heightCanvasToNormalTexture(brickC, 0.95);
   brickNormalMap.repeat.set(2, 2);
 
-  // 6) Layered Fractured Rock Strata normal map (256x256: mountains, cliffs, boulders)
+  // 6) Smooth Layered Rock Strata normal map (256x256: soft sculptural facets)
   const rockC = makeCanvas(256);
   const rockCtx = rockC.getContext('2d');
   rockCtx.fillStyle = 'rgb(128,128,128)';
   rockCtx.fillRect(0, 0, 256, 256);
   const rRand = makeRand(919);
-  // Horizontal sedimentary rock strata bands + angular fractured crags
-  for (let y = 0; y < 256; y += 6) {
-    const v = 90 + Math.floor(Math.sin(y * 0.14) * 34 + (rRand() - 0.5) * 44);
-    rockCtx.fillStyle = `rgba(${v},${v},${v},0.55)`;
-    rockCtx.fillRect(0, y, 256, 6);
+  for (let y = 0; y < 256; y += 12) {
+    const v = 108 + Math.floor(Math.sin(y * 0.14) * 20 + (rRand() - 0.5) * 20);
+    rockCtx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+    rockCtx.fillRect(0, y, 256, 12);
   }
-  for (let i = 0; i < 84; i++) {
+  for (let i = 0; i < 36; i++) {
     const x = rRand() * 256;
     const y = rRand() * 256;
-    const rw = 14 + rRand() * 48;
-    const rh = 10 + rRand() * 28;
-    const v = 50 + Math.floor(rRand() * 165);
-    rockCtx.fillStyle = `rgba(${v},${v},${v},0.46)`;
+    const rw = 24 + rRand() * 54;
+    const rh = 16 + rRand() * 34;
+    const v = 86 + Math.floor(rRand() * 88);
+    rockCtx.fillStyle = `rgba(${v},${v},${v},0.34)`;
     rockCtx.beginPath();
     rockCtx.moveTo(x, y);
     rockCtx.lineTo(x + rw * 0.7, y - rh * 0.25);
@@ -287,46 +242,46 @@ export function getPBRKit() {
     rockCtx.closePath();
     rockCtx.fill();
   }
-  const rockNormalMap = heightCanvasToNormalTexture(rockC, 2.55);
+  const rockNormalMap = heightCanvasToNormalTexture(rockC, 1.05);
   rockNormalMap.repeat.set(2, 2);
 
-  // 7) Tree Bark normal map (palm trunks, pine trunks)
+  // 7) Soft Tree Bark normal map
   const barkC = makeCanvas(128);
   const barkCtx = barkC.getContext('2d');
   barkCtx.fillStyle = 'rgb(128,128,128)';
   barkCtx.fillRect(0, 0, 128, 128);
   const bRand = makeRand(515);
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 42; i++) {
     const x = Math.floor(bRand() * 128);
-    const v = 55 + Math.floor(bRand() * 150);
-    barkCtx.fillStyle = `rgba(${v},${v},${v},0.65)`;
-    barkCtx.fillRect(x, Math.floor(bRand() * 128), 3 + Math.floor(bRand() * 4), 16 + Math.floor(bRand() * 28));
+    const v = 90 + Math.floor(bRand() * 76);
+    barkCtx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+    barkCtx.fillRect(x, Math.floor(bRand() * 128), 4 + Math.floor(bRand() * 4), 22 + Math.floor(bRand() * 32));
   }
-  const barkNormalMap = heightCanvasToNormalTexture(barkC, 2.2);
+  const barkNormalMap = heightCanvasToNormalTexture(barkC, 0.95);
   barkNormalMap.repeat.set(1, 3);
 
-  // 8) Corrugated Metal Door normal map (Service Garage bay doors & industrial walls)
+  // 8) Smooth Corrugated Metal Door normal map
   const doorC = makeCanvas(128);
   const doorCtx = doorC.getContext('2d');
   for (let y = 0; y < 128; y++) {
-    const v = Math.round(128 + Math.sin((y / 8) * Math.PI * 2) * 85);
+    const v = Math.round(128 + Math.sin((y / 8) * Math.PI * 2) * 58);
     doorCtx.fillStyle = `rgb(${v},${v},${v})`;
     doorCtx.fillRect(0, y, 128, 1);
   }
-  const corrugatedNormalMap = heightCanvasToNormalTexture(doorC, 2.1);
+  const corrugatedNormalMap = heightCanvasToNormalTexture(doorC, 1.05);
 
-  // 9) Wood Plank normal map (park benches)
+  // 9) Smooth Wood Plank normal map
   const woodC = makeCanvas(128);
   const woodCtx = woodC.getContext('2d');
-  woodCtx.fillStyle = 'rgb(138,138,138)';
+  woodCtx.fillStyle = 'rgb(132,132,132)';
   woodCtx.fillRect(0, 0, 128, 128);
   const wRand = makeRand(808);
-  for (let y = 0; y < 128; y += 2) {
-    const v = 105 + Math.floor(wRand() * 58);
-    woodCtx.fillStyle = `rgba(${v},${v},${v},0.48)`;
-    woodCtx.fillRect(0, y, 128, 2);
+  for (let y = 0; y < 128; y += 4) {
+    const v = 114 + Math.floor(wRand() * 36);
+    woodCtx.fillStyle = `rgba(${v},${v},${v},0.42)`;
+    woodCtx.fillRect(0, y, 128, 4);
   }
-  const woodNormalMap = heightCanvasToNormalTexture(woodC, 1.45);
+  const woodNormalMap = heightCanvasToNormalTexture(woodC, 0.72);
 
   cachedKit = {
     carbonNormalMap,

@@ -221,7 +221,7 @@ export class OpenWorldController {
     });
     enhanceWetRoadMaterial(this.roadMat, {
       wetMap: cityMaps.wetMap,
-      wetStrength: 0.86,
+      wetStrength: 0.44,
       isSunset: true,
       lampSpacing: 32.0,
       hasSideBuildings: true
@@ -253,15 +253,15 @@ export class OpenWorldController {
         map: texClone,
         roughnessMap: roughClone,
         normalMap: normClone,
-        normalScale: new THREE.Vector2(0.76, 0.76),
+        normalScale: new THREE.Vector2(0.54, 0.54),
         roughness: 1.0,
         metalness: 0.04,
-        envMapIntensity: 0.92,
-        color: seg.kind === 'highway' ? 0xe0e6f0 : 0xe8ecf4
+        envMapIntensity: 0.85,
+        color: seg.kind === 'highway' ? 0xdce2ec : 0xe4e9f0
       });
       enhanceWetRoadMaterial(mat, {
         wetMap: wetClone,
-        wetStrength: 0.86,
+        wetStrength: 0.44,
         isSunset: true,
         lampSpacing: 32.0,
         hasSideBuildings: seg.kind !== 'highway'
@@ -279,13 +279,13 @@ export class OpenWorldController {
     // Matching wet asphalt intersection patches + crisp 4-way zebra crosswalks
     const asphaltPlain = new THREE.MeshStandardMaterial({
       color: 0x313640,
-      roughness: 0.62,
+      roughness: 0.68,
       metalness: 0.04,
-      envMapIntensity: 0.90
+      envMapIntensity: 0.85
     });
     enhanceWetRoadMaterial(asphaltPlain, {
       wetMap: null,
-      wetStrength: 0.86,
+      wetStrength: 0.44,
       isSunset: true,
       lampSpacing: 32.0,
       hasSideBuildings: true,
@@ -553,22 +553,30 @@ export class OpenWorldController {
     const pk = this.propKit;
     this.instancedProps = new ChunkedInstancedManager(this.root, 120);
     const ip = this.instancedProps;
-    ip.registerLayer('pineTrunk',  { geoHi: pk.geo.pineTrunkGeo,  mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'pine',    lodDist: 160, maxDist: 330, castShadow: true });
-    ip.registerLayer('pineCanopy', { geoHi: pk.geo.pineCanopyHiGeo, geoLo: pk.geo.pineCanopyLoGeo, mat: pk.mat.pineLeafMat, category: 'tree', shuffleGroup: 'pine', lodDist: 145, maxDist: 330, castShadow: true });
-    ip.registerLayer('parkTrunk',  { geoHi: pk.geo.parkTrunkGeo,  mat: pk.mat.trunkMat,    category: 'tree',     shuffleGroup: 'park',    lodDist: 160, maxDist: 320, castShadow: true });
-    ip.registerLayer('parkCanopy', { geoHi: pk.geo.parkCanopyHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'park', lodDist: 140, maxDist: 320, castShadow: true });
-    ip.registerLayer('palmTrunk',  { geoHi: pk.geo.palmTrunkGeo,  geoLo: pk.geo.palmTrunkLowGeo, mat: pk.mat.trunkMat, category: 'tree', shuffleGroup: 'palm', lodDist: 160, maxDist: 340, castShadow: true });
-    ip.registerLayer('palmCrown',  { geoHi: pk.geo.palmCrownHiGeo, geoLo: pk.geo.palmCrownLoGeo, mat: pk.mat.palmLeafMat, category: 'tree', shuffleGroup: 'palm', lodDist: 135, maxDist: 340, castShadow: true });
-    ip.registerLayer('shrub',      { geoHi: pk.geo.shrubHiGeo,    geoLo: pk.geo.shrubLoGeo, mat: pk.mat.shrubMat, category: 'shrub', lodDist: 95, maxDist: 230, castShadow: true });
-    ip.registerLayer('grass',      { geoHi: pk.geo.grassTuftHiGeo, geoLo: pk.geo.grassTuftLoGeo, mat: pk.mat.grassMat, category: 'grass', lodDist: 75, maxDist: 165 });
-    ip.registerLayer('rock',       { geoHi: pk.geo.rockHiGeo,     geoLo: pk.geo.rockLoGeo, mat: pk.mat.rockMat, category: 'rock', lodDist: 115, maxDist: 290, castShadow: true });
-    ip.registerLayer('propShadow', { geoHi: pk.geo.contactShadowGeo, mat: pk.mat.contactShadowMat, category: 'prop', lodDist: 180, maxDist: 240 });
-    ip.registerLayer('bgTower0',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[0], category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
-    ip.registerLayer('bgCap0',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
-    ip.registerLayer('bgTower1',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[1], category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
-    ip.registerLayer('bgCap1',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
-    ip.registerLayer('bgTower2',   { geoHi: pk.geo.buildingHiGeo, geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[2], category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
-    ip.registerLayer('bgCap2',     { geoHi: pk.geo.roofCapGeo,    geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('pineTrunk',   { geoHi: pk.geo.pineTrunkGeo,    mat: pk.mat.trunkMat,    category: 'tree', shuffleGroup: 'pine',  lodDist: 160, maxDist: 330, castShadow: true });
+    ip.registerLayer('pineCanopy',  { geoHi: pk.geo.pineCanopyHiGeo, geoLo: pk.geo.pineCanopyLoGeo, mat: pk.mat.pineLeafMat, category: 'tree', shuffleGroup: 'pine', lodDist: 145, maxDist: 330, castShadow: true });
+    ip.registerLayer('pineTrunkB',  { geoHi: pk.geo.pineTrunkBGeo,   mat: pk.mat.trunkMat,    category: 'tree', shuffleGroup: 'pineB', lodDist: 160, maxDist: 330, castShadow: true });
+    ip.registerLayer('pineCanopyB', { geoHi: pk.geo.pineCanopyBHiGeo, geoLo: pk.geo.pineCanopyLoGeo, mat: pk.mat.pineLeafMat, category: 'tree', shuffleGroup: 'pineB', lodDist: 145, maxDist: 330, castShadow: true });
+    ip.registerLayer('parkTrunk',   { geoHi: pk.geo.parkTrunkGeo,    mat: pk.mat.trunkMat,    category: 'tree', shuffleGroup: 'park',  lodDist: 160, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkCanopy',  { geoHi: pk.geo.parkCanopyHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'park', lodDist: 140, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkTrunkB',  { geoHi: pk.geo.parkTrunkBGeo,   mat: pk.mat.trunkMat,    category: 'tree', shuffleGroup: 'parkB', lodDist: 160, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkCanopyB', { geoHi: pk.geo.parkCanopyBHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'parkB', lodDist: 140, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkTrunkC',  { geoHi: pk.geo.parkTrunkCGeo,   mat: pk.mat.trunkMat,    category: 'tree', shuffleGroup: 'parkC', lodDist: 160, maxDist: 320, castShadow: true });
+    ip.registerLayer('parkCanopyC', { geoHi: pk.geo.parkCanopyCHiGeo, geoLo: pk.geo.parkCanopyLoGeo, mat: pk.mat.parkLeafMat, category: 'tree', shuffleGroup: 'parkC', lodDist: 140, maxDist: 320, castShadow: true });
+    ip.registerLayer('palmTrunk',   { geoHi: pk.geo.palmTrunkGeo,    geoLo: pk.geo.palmTrunkLowGeo, mat: pk.mat.trunkMat, category: 'tree', shuffleGroup: 'palm', lodDist: 160, maxDist: 340, castShadow: true });
+    ip.registerLayer('palmCrown',   { geoHi: pk.geo.palmCrownHiGeo,  geoLo: pk.geo.palmCrownLoGeo,  mat: pk.mat.palmLeafMat, category: 'tree', shuffleGroup: 'palm', lodDist: 135, maxDist: 340, castShadow: true });
+    ip.registerLayer('palmTrunkB',  { geoHi: pk.geo.palmTrunkBGeo,   geoLo: pk.geo.palmTrunkLowGeo, mat: pk.mat.trunkMat, category: 'tree', shuffleGroup: 'palmB', lodDist: 160, maxDist: 340, castShadow: true });
+    ip.registerLayer('palmCrownB',  { geoHi: pk.geo.palmCrownBHiGeo, geoLo: pk.geo.palmCrownLoGeo,  mat: pk.mat.palmLeafMat, category: 'tree', shuffleGroup: 'palmB', lodDist: 135, maxDist: 340, castShadow: true });
+    ip.registerLayer('shrub',       { geoHi: pk.geo.shrubHiGeo,      geoLo: pk.geo.shrubLoGeo, mat: pk.mat.shrubMat, category: 'shrub', lodDist: 95, maxDist: 230, castShadow: true });
+    ip.registerLayer('grass',       { geoHi: pk.geo.grassTuftHiGeo,  geoLo: pk.geo.grassTuftLoGeo, mat: pk.mat.grassMat, category: 'grass', lodDist: 75, maxDist: 165 });
+    ip.registerLayer('rock',        { geoHi: pk.geo.rockHiGeo,       geoLo: pk.geo.rockLoGeo, mat: pk.mat.rockMat, category: 'rock', lodDist: 115, maxDist: 290, castShadow: true });
+    ip.registerLayer('propShadow',  { geoHi: pk.geo.contactShadowGeo, mat: pk.mat.contactShadowMat, category: 'prop', lodDist: 180, maxDist: 240 });
+    ip.registerLayer('bgTower0',    { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[0], category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap0',      { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg0', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgTower1',    { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[1], category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap1',      { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg1', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgTower2',    { geoHi: pk.geo.buildingHiGeo,   geoLo: pk.geo.buildingLoGeo, mat: this.archKit.facadeMats[2], category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
+    ip.registerLayer('bgCap2',      { geoHi: pk.geo.roofCapGeo,      geoLo: pk.geo.roofCapLoGeo,  mat: pk.mat.roofCapMat, category: 'building', shuffleGroup: 'bg2', lodDist: 260, maxDist: 480 });
 
     const rng = createRng(7077);
     const dummyP = new THREE.Object3D();
@@ -611,42 +619,52 @@ export class OpenWorldController {
     };
 
     const addPine = (x, z, y, sc) => {
+      const isB = rng() > 0.48;
       dummyP.position.set(x, y, z);
-      dummyP.rotation.set((rng() - 0.5) * 0.04, rng() * Math.PI * 2, (rng() - 0.5) * 0.04);
-      dummyP.scale.set(sc, sc * (0.90 + rng() * 0.34), sc);
+      dummyP.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+      dummyP.scale.set(sc * (0.90 + rng() * 0.22), sc * (0.86 + rng() * 0.36), sc * (0.90 + rng() * 0.22));
       dummyP.updateMatrix();
       const m = dummyP.matrix.clone();
-      ip.addInstance('pineTrunk', x, z, m, makeTint(rng, 0.86, 1.12, 0.05));
-      ip.addInstance('pineCanopy', x, z, m, makeTint(rng, 0.80, 1.16, 0.08));
+      ip.addInstance(isB ? 'pineTrunkB' : 'pineTrunk', x, z, m, makeTint(rng, 0.84, 1.12, 0.06));
+      ip.addInstance(isB ? 'pineCanopyB' : 'pineCanopy', x, z, m, makeTint(rng, 0.78, 1.18, 0.11));
       addShadowDisc(x, y, z, 3.2 * sc);
     };
 
     const addParkTree = (x, z, y, sc) => {
+      const v = Math.floor(rng() * 3);
+      const tLayer = v === 0 ? 'parkTrunk' : (v === 1 ? 'parkTrunkB' : 'parkTrunkC');
+      const cLayer = v === 0 ? 'parkCanopy' : (v === 1 ? 'parkCanopyB' : 'parkCanopyC');
       dummyP.position.set(x, y, z);
-      dummyP.rotation.set((rng() - 0.5) * 0.04, rng() * Math.PI * 2, (rng() - 0.5) * 0.04);
-      dummyP.scale.set(sc, sc * (0.88 + rng() * 0.30), sc);
+      dummyP.rotation.set((rng() - 0.5) * 0.05, rng() * Math.PI * 2, (rng() - 0.5) * 0.05);
+      dummyP.scale.set(sc * (0.90 + rng() * 0.22), sc * (0.84 + rng() * 0.34), sc * (0.90 + rng() * 0.22));
       dummyP.updateMatrix();
       const m = dummyP.matrix.clone();
-      ip.addInstance('parkTrunk', x, z, m, makeTint(rng, 0.85, 1.12, 0.05));
-      ip.addInstance('parkCanopy', x, z, m, makeTint(rng, 0.82, 1.16, 0.09));
+      ip.addInstance(tLayer, x, z, m, makeTint(rng, 0.84, 1.14, 0.06));
+      ip.addInstance(cLayer, x, z, m, makeTint(rng, 0.78, 1.18, 0.12));
       addShadowDisc(x, y, z, 3.5 * sc);
     };
 
     const addPalm = (x, z, y, h) => {
-      const lean = (rng() - 0.5) * 0.16;
+      const isB = rng() > 0.45;
+      const lean = (rng() - 0.5) * 0.18;
       const yaw = rng() * Math.PI * 2;
+      const trunkRotY = rng() * Math.PI * 2;
       dummyP.position.set(x, y, z);
-      dummyP.rotation.set(0, 0, lean);
+      dummyP.rotation.set(0, trunkRotY, lean);
       dummyP.scale.set(1, h, 1);
       dummyP.updateMatrix();
-      ip.addInstance('palmTrunk', x, z, dummyP.matrix.clone(), makeTint(rng, 0.86, 1.12, 0.05));
+      ip.addInstance(isB ? 'palmTrunkB' : 'palmTrunk', x, z, dummyP.matrix.clone(), makeTint(rng, 0.84, 1.12, 0.06));
 
-      const cs = 0.84 + rng() * 0.30;
-      dummyP.position.set(x - Math.sin(lean) * h, y + h * Math.cos(lean) - 0.16, z);
+      // Align crown base cleanly to curved trunk tip
+      const cs = 0.80 + rng() * 0.36;
+      const tipLocalX = isB ? -0.08 : 0.12;
+      const tipX = x + Math.cos(trunkRotY) * tipLocalX - Math.sin(lean) * h;
+      const tipZ = z - Math.sin(trunkRotY) * tipLocalX;
+      dummyP.position.set(tipX, y + h * Math.cos(lean) - 0.18, tipZ);
       dummyP.rotation.set(0, yaw, lean * 0.65);
       dummyP.scale.set(cs, cs, cs);
       dummyP.updateMatrix();
-      ip.addInstance('palmCrown', x, z, dummyP.matrix.clone(), makeTint(rng, 0.80, 1.16, 0.09));
+      ip.addInstance(isB ? 'palmCrownB' : 'palmCrown', x, z, dummyP.matrix.clone(), makeTint(rng, 0.78, 1.18, 0.11));
       addShadowDisc(x, y, z, 2.8 * cs);
     };
 
@@ -758,42 +776,118 @@ export class OpenWorldController {
       this.root.add(bGroup);
     }
 
-    // 6) Real Working Traffic Light Signals at all 9 City Intersections (shared halo material!)
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, metalness: 0.76, roughness: 0.40 });
-    const lampGlowTex = createGlowTexture('rgba(255,214,140,0.88)', 'rgba(255,150,50,0)');
+    // 6) Realistic Cantilevered Traffic Signal Poles with Dual Mast Arms & Visored 3-Aspect R/Y/G Heads
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, metalness: 0.80, roughness: 0.34, envMapIntensity: 1.15 });
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x181c22, metalness: 0.45, roughness: 0.56 });
+    const pedBaseMat = new THREE.MeshStandardMaterial({ color: 0x6b727e, roughness: 0.90 });
+
+    const pedBaseGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.52, 10);
+    const flangeGeo = new THREE.CylinderGeometry(0.23, 0.25, 0.12, 10);
+    const mainPoleGeo = new THREE.CylinderGeometry(0.11, 0.17, 6.1, 10);
+    const finialGeo = new THREE.SphereGeometry(0.12, 10, 8);
+    const collarGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.28, 10);
+    const armGeo = new THREE.CylinderGeometry(0.068, 0.095, 3.65, 8);
+    const armCapGeo = new THREE.SphereGeometry(0.070, 8, 6);
+    const hangerGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.36, 6);
+    const headBodyGeo = new THREE.BoxGeometry(0.42, 1.18, 0.30);
+    const headBorderGeo = new THREE.BoxGeometry(0.54, 1.30, 0.06);
+    const lensGeo = new THREE.CylinderGeometry(0.125, 0.125, 0.06, 12);
+    lensGeo.rotateX(Math.PI / 2);
+    const visorGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.19, 10, 1, true, -Math.PI * 0.5, Math.PI);
+    visorGeo.rotateZ(Math.PI / 2);
+    visorGeo.rotateY(Math.PI / 2);
+
+    // Compact subtle amber beacon halo centered ONLY on real fixture if needed (no giant detached yellow orb)
+    const lampGlowTex = createGlowTexture('rgba(255,214,140,0.65)', 'rgba(255,150,50,0)');
     const sharedHaloMat = new THREE.SpriteMaterial({
-      map: lampGlowTex, transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false
+      map: lampGlowTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false
     });
     this.lampGlowMats.push(sharedHaloMat);
 
+    const buildSignalHead = (rMat, yMat, gMat) => {
+      const hg = new THREE.Group();
+      const body = new THREE.Mesh(headBodyGeo, housingMat);
+      body.castShadow = true;
+      const border = new THREE.Mesh(headBorderGeo, housingMat);
+      hg.add(body, border);
+
+      const lenses = [[0.36, rMat], [0, yMat], [-0.36, gMat]];
+      for (const faceZ of [1, -1]) {
+        for (const [ly, lMat] of lenses) {
+          const lens = new THREE.Mesh(lensGeo, lMat);
+          lens.position.set(0, ly, faceZ * 0.145);
+          const visor = new THREE.Mesh(visorGeo, housingMat);
+          visor.position.set(0, ly + 0.02, faceZ * 0.22);
+          if (faceZ < 0) visor.rotation.y = Math.PI;
+          hg.add(lens, visor);
+        }
+      }
+      return hg;
+    };
+
     for (const inter of SIGNAL_INTERSECTIONS) {
-      const post = new THREE.Mesh(unitBox, poleMat);
-      post.scale.set(0.32, 6.2, 0.32);
-      post.position.set(inter.x + 8.6, 3.1, inter.z + 8.6);
-      this.root.add(post);
+      const sg = new THREE.Group();
+      sg.position.set(inter.x + 8.6, 0, inter.z + 8.6);
 
-      const armNS = new THREE.Mesh(unitBox, poleMat);
-      armNS.scale.set(0.24, 0.24, 3.2);
-      armNS.position.set(inter.x + 8.6, 5.9, inter.z + 7.2);
-      this.root.add(armNS);
+      const ped = new THREE.Mesh(pedBaseGeo, pedBaseMat);
+      ped.position.y = 0.26;
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      const flange = new THREE.Mesh(flangeGeo, poleMat);
+      flange.position.y = 0.56;
+      const post = new THREE.Mesh(mainPoleGeo, poleMat);
+      post.position.y = 3.60;
+      post.castShadow = true;
+      const finial = new THREE.Mesh(finialGeo, poleMat);
+      finial.position.y = 6.68;
+      const collar = new THREE.Mesh(collarGeo, poleMat);
+      collar.position.y = 5.98;
+      sg.add(ped, flange, post, finial, collar);
 
-      const nsMat = new THREE.MeshBasicMaterial({ color: 0x10d884 });
-      const ewMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
+      // Cantilevered NS mast arm reaching along -Z
+      const armNS = new THREE.Mesh(armGeo, poleMat);
+      armNS.rotation.x = Math.PI / 2;
+      armNS.position.set(0, 6.02, -1.82);
+      armNS.castShadow = true;
+      const capNS = new THREE.Mesh(armCapGeo, poleMat);
+      capNS.position.set(0, 6.02, -3.65);
+      const hangerNS = new THREE.Mesh(hangerGeo, poleMat);
+      hangerNS.position.set(0, 5.80, -3.05);
+      sg.add(armNS, capNS, hangerNS);
 
-      const nsOrb = new THREE.Mesh(unitBox, nsMat);
-      nsOrb.scale.set(0.42, 0.42, 0.42);
-      nsOrb.position.set(inter.x + 8.6, 5.55, inter.z + 6.2);
-      const ewOrb = new THREE.Mesh(unitBox, ewMat);
-      ewOrb.scale.set(0.42, 0.42, 0.42);
-      ewOrb.position.set(inter.x + 6.2, 5.55, inter.z + 8.6);
-      this.root.add(nsOrb, ewOrb);
+      // Cantilevered EW mast arm reaching along -X (previously missing!)
+      const armEW = new THREE.Mesh(armGeo, poleMat);
+      armEW.rotation.z = -Math.PI / 2;
+      armEW.position.set(-1.82, 5.90, 0);
+      armEW.castShadow = true;
+      const capEW = new THREE.Mesh(armCapGeo, poleMat);
+      capEW.position.set(-3.65, 5.90, 0);
+      const hangerEW = new THREE.Mesh(hangerGeo, poleMat);
+      hangerEW.position.set(-3.05, 5.68, 0);
+      sg.add(armEW, capEW, hangerEW);
 
+      const nsR = new THREE.MeshBasicMaterial({ color: 0x2a1014 });
+      const nsY = new THREE.MeshBasicMaterial({ color: 0x2a2008 });
+      const nsG = new THREE.MeshBasicMaterial({ color: 0x10e088 });
+      const ewR = new THREE.MeshBasicMaterial({ color: 0xff2e44 });
+      const ewY = new THREE.MeshBasicMaterial({ color: 0x2a2008 });
+      const ewG = new THREE.MeshBasicMaterial({ color: 0x0a2618 });
+
+      const nsHead = buildSignalHead(nsR, nsY, nsG);
+      nsHead.position.set(0, 5.10, -3.05);
+      const ewHead = buildSignalHead(ewR, ewY, ewG);
+      ewHead.rotation.y = Math.PI / 2;
+      ewHead.position.set(-3.05, 4.98, 0);
+      sg.add(nsHead, ewHead);
+
+      // Subtle luminaire arm tip halo right at top mast lamp cap
       const halo = new THREE.Sprite(sharedHaloMat);
-      halo.position.set(inter.x + 7.4, 6.5, inter.z + 7.4);
-      halo.scale.set(5.4, 5.4, 1);
-      this.root.add(halo);
+      halo.position.set(0, 6.78, 0);
+      halo.scale.set(1.5, 1.5, 1);
+      sg.add(halo);
 
-      this.trafficLights.push({ inter, nsMat, ewMat });
+      this.root.add(sg);
+      this.trafficLights.push({ inter, nsR, nsY, nsG, ewR, ewY, ewG });
     }
 
     // 7) Optional Speed Trap Gates (glowing neon cyan/amber highway arches!)
@@ -868,16 +962,16 @@ export class OpenWorldController {
       map: swMaps.colorMap,
       roughnessMap: swMaps.roughMap,
       normalMap: swMaps.normalMap,
-      normalScale: new THREE.Vector2(0.95, 0.95),
-      color: 0xd4dae2,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      color: 0xc8d0da,
       roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 1.08
+      envMapIntensity: 0.85
     });
     const swCurbMat = new THREE.MeshStandardMaterial({
-      color: 0xaab2be,
+      color: 0x9ea6b2,
       normalMap: getPBRKit().concreteNormalMap,
-      normalScale: new THREE.Vector2(0.78, 0.78),
+      normalScale: new THREE.Vector2(0.36, 0.36),
       roughnessMap: getPBRKit().concreteRoughMap,
       roughness: 1.0,
       metalness: 0.0
@@ -1186,7 +1280,7 @@ export class OpenWorldController {
       this.parkGrassMat.color.setHex(isDesert ? 0xb48450 : (isSnow ? 0xc8d8e6 : (isSunset ? 0x3b6e3a : 0x3e7d3c)));
     }
     for (const m of this.lampGlowMats) {
-      m.opacity = cfg.lampGlow ? 0.62 : 0.0;
+      m.opacity = cfg.lampGlow ? 0.22 : 0.0;
     }
     if (this.archKit) {
       this.archKit.setEnvironment(cfg);
@@ -1259,6 +1353,7 @@ export class OpenWorldController {
     this.engine.camera.updateProjectionMatrix();
     this.engine.sound.unlock();
     this.engine.sound.setPaused(false);
+    this.engine.sound.playIgnitionBark?.();
     this.hudTimer = 0;
   }
 
@@ -1587,12 +1682,16 @@ export class OpenWorldController {
   }
 
   updateActivities(dt) {
-    // Traffic light orbs
+    // 3-aspect R/Y/G traffic signal lenses
     for (const tl of this.trafficLights) {
       const ns = getTrafficLightState(tl.inter, this.time, 'ns');
       const ew = getTrafficLightState(tl.inter, this.time, 'ew');
-      tl.nsMat.color.setHex(ns === 'green' ? 0x10d884 : (ns === 'amber' ? 0xffb300 : 0xff3b5c));
-      tl.ewMat.color.setHex(ew === 'green' ? 0x10d884 : (ew === 'amber' ? 0xffb300 : 0xff3b5c));
+      tl.nsR.color.setHex(ns === 'red' ? 0xff2e44 : 0x2a1014);
+      tl.nsY.color.setHex(ns === 'amber' ? 0xffb400 : 0x2a2008);
+      tl.nsG.color.setHex(ns === 'green' ? 0x10e088 : 0x0a2618);
+      tl.ewR.color.setHex(ew === 'red' ? 0xff2e44 : 0x2a1014);
+      tl.ewY.color.setHex(ew === 'amber' ? 0xffb400 : 0x2a2008);
+      tl.ewG.color.setHex(ew === 'green' ? 0x10e088 : 0x0a2618);
     }
 
     // Realistic Animated Human NPCs (density-scaled & distance-culled for mobile FPS!)

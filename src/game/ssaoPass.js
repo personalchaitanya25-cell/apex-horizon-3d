@@ -102,13 +102,19 @@ export class LightweightSSAOPass {
           return mix(lo, hi, step(vec3(0.0031308), c));
         }
 
-        // Crisp edge-only FXAA (smooths jagged diagonal edges while keeping textures sharp!)
-        vec3 sampleFXAA(vec2 uv, vec2 invRes) {
-          vec3 rgbM  = texture2D(tColor, uv).rgb;
-          vec3 rgbNW = texture2D(tColor, uv + vec2(-1.0, -1.0) * invRes).rgb;
-          vec3 rgbNE = texture2D(tColor, uv + vec2( 1.0, -1.0) * invRes).rgb;
-          vec3 rgbSW = texture2D(tColor, uv + vec2(-1.0,  1.0) * invRes).rgb;
-          vec3 rgbSE = texture2D(tColor, uv + vec2( 1.0,  1.0) * invRes).rgb;
+        // Convert linear HDR -> ACESFilmic -> perceptual sRGB BEFORE FXAA so edges stay silky smooth!
+        vec3 tonemapPerceptual(vec3 linearRgb, vec3 aoTint) {
+          vec3 mapped = acesFilm(max(linearRgb, vec3(0.0)) * aoTint * uExposure);
+          return linearToSrgb(mapped);
+        }
+
+        // Crisp perceptual edge-only FXAA (eliminates HDR white-halo jaggies & shimmering silhouettes!)
+        vec3 sampleFXAA(vec2 uv, vec2 invRes, vec3 aoTint) {
+          vec3 rgbM  = tonemapPerceptual(texture2D(tColor, uv).rgb, aoTint);
+          vec3 rgbNW = tonemapPerceptual(texture2D(tColor, uv + vec2(-1.0, -1.0) * invRes).rgb, aoTint);
+          vec3 rgbNE = tonemapPerceptual(texture2D(tColor, uv + vec2( 1.0, -1.0) * invRes).rgb, aoTint);
+          vec3 rgbSW = tonemapPerceptual(texture2D(tColor, uv + vec2(-1.0,  1.0) * invRes).rgb, aoTint);
+          vec3 rgbSE = tonemapPerceptual(texture2D(tColor, uv + vec2( 1.0,  1.0) * invRes).rgb, aoTint);
 
           float lumaM  = luma(rgbM);
           float lumaNW = luma(rgbNW);
@@ -120,8 +126,8 @@ export class LightweightSSAOPass {
           float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
           float contrast = lumaMax - lumaMin;
 
-          // Early exit on flat & subtle texture pixels -> zero blur, zero softness!
-          if (contrast < max(0.0312, lumaMax * 0.125)) {
+          // Tight edge-only threshold preserves fine asphalt grain, building windows, and car lines
+          if (contrast < max(0.0625, lumaMax * 0.145)) {
             return rgbM;
           }
 
@@ -131,38 +137,49 @@ export class LightweightSSAOPass {
 
           float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
           float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-          dir = clamp(dir * rcpDirMin, vec2(-4.0), vec2(4.0)) * invRes;
+          dir = clamp(dir * rcpDirMin, vec2(-3.0), vec2(3.0)) * invRes;
 
           vec3 rgbA = 0.5 * (
-            texture2D(tColor, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
-            texture2D(tColor, uv + dir * (2.0 / 3.0 - 0.5)).rgb
+            tonemapPerceptual(texture2D(tColor, uv + dir * (1.0 / 3.0 - 0.5)).rgb, aoTint) +
+            tonemapPerceptual(texture2D(tColor, uv + dir * (2.0 / 3.0 - 0.5)).rgb, aoTint)
           );
           vec3 rgbB = rgbA * 0.5 + 0.25 * (
-            texture2D(tColor, uv + dir * -0.5).rgb +
-            texture2D(tColor, uv + dir *  0.5).rgb
+            tonemapPerceptual(texture2D(tColor, uv + dir * -0.5).rgb, aoTint) +
+            tonemapPerceptual(texture2D(tColor, uv + dir *  0.5).rgb, aoTint)
           );
           float lumaB = luma(rgbB);
           return (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
         }
 
+        // Ultra-light 5-tap Contrast Adaptive Sharpening (restores crisp native-like micro detail)
+        vec3 applyCAS(vec3 centerRgb, vec2 uv, vec2 invRes, vec3 aoTint, float amount) {
+          vec3 n = tonemapPerceptual(texture2D(tColor, uv + vec2( 0.0, -invRes.y)).rgb, aoTint);
+          vec3 s = tonemapPerceptual(texture2D(tColor, uv + vec2( 0.0,  invRes.y)).rgb, aoTint);
+          vec3 e = tonemapPerceptual(texture2D(tColor, uv + vec2( invRes.x, 0.0)).rgb, aoTint);
+          vec3 w = tonemapPerceptual(texture2D(tColor, uv + vec2(-invRes.x, 0.0)).rgb, aoTint);
+          vec3 mn = min(centerRgb, min(min(n, s), min(e, w)));
+          vec3 mx = max(centerRgb, max(max(n, s), max(e, w)));
+          vec3 avg = 0.25 * (n + s + e + w);
+          vec3 detail = centerRgb - avg;
+          // Suppress sharpening on already high-contrast ringing edges
+          float edgeGuard = 1.0 - smoothstep(0.18, 0.52, luma(mx - mn));
+          return clamp(centerRgb + detail * (amount * (0.45 + 0.55 * edgeGuard)), 0.0, 1.0);
+        }
+
         void main() {
           vec2 invRes = 1.0 / uResolution;
-          // Sharp edge-only FXAA anti-aliasing (no grain, no blur!)
-          vec3 color = sampleFXAA(vUv, invRes);
           float rawD = texture2D(tDepth, vUv).x;
 
           float ao = 1.0;
           if (rawD < 0.9994 && uAoStrength > 0.01) {
             float centerZ = -perspectiveDepthToViewZ(rawD, uCameraNear, uCameraFar);
-            float distFade = 1.0 - smoothstep(82.0, 185.0, centerZ);
+            float distFade = 1.0 - smoothstep(68.0, 150.0, centerZ);
 
             if (distFade > 0.01) {
-              // World-scaled smooth radius (no random per-pixel rotation -> 100% grain-free!)
-              float screenRad = clamp((uAoRadius * uResolution.y * 0.58) / max(centerZ, 1.8), 2.5, 18.0);
+              float screenRad = clamp((uAoRadius * uResolution.y * 0.44) / max(centerZ, 1.8), 2.0, 11.0);
               float occ = 0.0;
               float weightSum = 0.0;
 
-              // Symmetrical dual-ring directions (4 inner + 4 outer = smooth, zero stipple!)
               vec2 dirs[8];
               dirs[0] = vec2( 0.42,  0.00);
               dirs[1] = vec2( 0.00,  0.42);
@@ -184,38 +201,46 @@ export class LightweightSSAOPass {
                 float dz1 = centerZ - sZ1;
                 float dz2 = centerZ - sZ2;
 
-                float maxRange = max(1.15, centerZ * 0.072);
-                float r1 = 1.0 - smoothstep(maxRange * 0.50, maxRange * 1.40, abs(dz1));
-                float r2 = 1.0 - smoothstep(maxRange * 0.50, maxRange * 1.40, abs(dz2));
+                float maxRange = max(1.10, centerZ * 0.064);
+                float r1 = 1.0 - smoothstep(maxRange * 0.48, maxRange * 1.30, abs(dz1));
+                float r2 = 1.0 - smoothstep(maxRange * 0.48, maxRange * 1.30, abs(dz2));
 
-                float bias = 0.068 + centerZ * 0.0042;
-                float c1 = smoothstep(bias, bias + 0.78, dz1) * r1;
-                float c2 = smoothstep(bias, bias + 0.78, dz2) * r2;
-                float crevice = smoothstep(bias * 0.65, bias + 0.58, delta) * min(r1, r2);
+                float bias = 0.092 + centerZ * 0.0052;
+                float c1 = smoothstep(bias, bias + 0.82, dz1) * r1;
+                float c2 = smoothstep(bias, bias + 0.82, dz2) * r2;
+                float crevice = smoothstep(bias * 0.72, bias + 0.62, delta) * min(r1, r2);
 
                 float ringW = i < 4 ? 1.15 : 0.82;
-                occ += ((c1 + c2) * 0.32 + crevice * 0.50) * ringW;
+                occ += ((c1 + c2) * 0.30 + crevice * 0.44) * ringW;
                 weightSum += ringW;
               }
 
               float rawAo = occ / max(weightSum, 1.0);
-              ao = 1.0 - clamp(rawAo * uAoStrength * 1.42, 0.0, 0.58) * distFade;
+              ao = 1.0 - clamp(rawAo * uAoStrength * 1.22, 0.0, 0.42) * distFade;
             }
           }
 
-          // Subtle cool-tinted ambient crevice shading (clean, natural, never crushed black)
           vec3 aoTint = uIsSunset > 0.5
-            ? mix(vec3(0.70, 0.66, 0.80), vec3(1.0), ao)
-            : mix(vec3(0.76, 0.80, 0.88), vec3(1.0), ao);
-          vec3 shaded = color * aoTint;
+            ? mix(vec3(0.76, 0.72, 0.86), vec3(1.0), ao)
+            : mix(vec3(0.80, 0.84, 0.92), vec3(1.0), ao);
 
-          vec3 mapped = acesFilm(shaded * uExposure);
-          gl_FragColor = vec4(linearToSrgb(mapped), 1.0);
+          vec3 aaCol = sampleFXAA(vUv, invRes, aoTint);
+          vec3 sharpCol = applyCAS(aaCol, vUv, invRes, aoTint, 0.28);
+          gl_FragColor = vec4(sharpCol, 1.0);
         }
       `
     });
 
     this.quadScene.add(new THREE.Mesh(triGeo, this.mat));
+  }
+
+  _canUseHalfFloatRT() {
+    if (!this.renderer.capabilities.isWebGL2) return false;
+    const gl = this.renderer.getContext();
+    if (!gl) return false;
+    const extFloat = gl.getExtension('EXT_color_buffer_float');
+    const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+    return !!(extFloat || extHalf);
   }
 
   _ensureTarget(w, h) {
@@ -231,12 +256,12 @@ export class LightweightSSAOPass {
     depthTex.type = THREE.UnsignedIntType;
     depthTex.format = THREE.DepthFormat;
 
-    const isWebGL2 = this.renderer.capabilities.isWebGL2;
+    const useHalfFloat = this._canUseHalfFloatRT();
     this.rt = new THREE.WebGLRenderTarget(w, h, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
-      type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      type: useHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
       depthBuffer: true,
       stencilBuffer: false,
       depthTexture: depthTex
@@ -247,16 +272,13 @@ export class LightweightSSAOPass {
   }
 
   setQuality(quality = 'medium') {
+    // Only run offscreen SSAO + FXAA + CAS on HIGH; MEDIUM/LOW/POTATO render directly
+    // to the hardware-MSAA canvas for razor-sharp native pixels & strong Android FPS!
     if (quality === 'high') {
       this.enabled = true;
       this.taps = 8;
-      this.strength = 0.58;
-      this.radius = 1.80;
-    } else if (quality === 'medium') {
-      this.enabled = true;
-      this.taps = 4;
-      this.strength = 0.44;
-      this.radius = 1.45;
+      this.strength = 0.40;
+      this.radius = 1.55;
     } else {
       this.enabled = false;
     }

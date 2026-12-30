@@ -266,36 +266,37 @@ export class GameEngine {
     };
 
     if (q === 'potato') {
-      this.maxTargetDpr = 0.82;
-      this.adaptiveDpr = 0.82;
-      this.renderer.setPixelRatio(0.82);
+      this.maxTargetDpr = 0.95;
+      this.adaptiveDpr = 0.95;
+      this.renderer.setPixelRatio(0.95);
       this.renderer.shadowMap.enabled = false;
       this.camera.far = 405;
       this.camera.updateProjectionMatrix();
     } else if (q === 'low') {
-      this.maxTargetDpr = 1.0;
-      this.adaptiveDpr = 1.0;
-      this.renderer.setPixelRatio(1.0);
+      this.maxTargetDpr = Math.min(nativeDpr, 1.25);
+      this.adaptiveDpr = this.maxTargetDpr;
+      this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 420;
       this.camera.updateProjectionMatrix();
-      setShadowBounds(512, 26, 120, 2.0, -0.0006, 0.06);
+      setShadowBounds(512, 26, 120, 1.4, -0.0005, 0.05);
     } else if (q === 'high') {
-      this.maxTargetDpr = Math.min(nativeDpr, 2.0);
+      this.maxTargetDpr = Math.min(nativeDpr, 2.25);
       this.adaptiveDpr = this.maxTargetDpr;
       this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 480;
       this.camera.updateProjectionMatrix();
-      setShadowBounds(2048, 46, 155, 3.2, -0.0004, 0.045);
+      setShadowBounds(2048, 44, 155, 1.8, -0.00035, 0.04);
     } else {
-      this.maxTargetDpr = Math.min(nativeDpr, 1.5);
+      // MEDIUM (default): crisp direct hardware MSAA canvas render (zero offscreen RT blur!)
+      this.maxTargetDpr = Math.min(nativeDpr, 1.75);
       this.adaptiveDpr = this.maxTargetDpr;
       this.renderer.setPixelRatio(this.adaptiveDpr);
       this.renderer.shadowMap.enabled = true;
       this.camera.far = 420;
       this.camera.updateProjectionMatrix();
-      setShadowBounds(1024, 36, 140, 2.8, -0.00045, 0.05);
+      setShadowBounds(1024, 34, 140, 1.6, -0.0004, 0.045);
     }
     this.ssaoPass?.setQuality(q);
     this._syncFakeShadowVisibility();
@@ -327,11 +328,6 @@ export class GameEngine {
   }
 
   renderFrame() {
-    this._fakeShadowSyncTimer = (this._fakeShadowSyncTimer || 0) - 0.016;
-    if (this._fakeShadowSyncTimer <= 0) {
-      this._fakeShadowSyncTimer = 0.5;
-      this._syncFakeShadowVisibility();
-    }
     if (this.ssaoPass) {
       this.ssaoPass.render(this.scene, this.camera);
     } else {
@@ -366,6 +362,7 @@ export class GameEngine {
 
     this.playerCarDef = carDef;
     this.playerStats = getEffectiveCarStats(carDef, upgrades);
+    this.sound?.setCarProfile?.(carId);
     this.playerCar = buildSportsCar(carDef, paintDef);
     this.playerCar.setEnvironmentLights?.((this.save?.settings?.environment || 'sunset') === 'sunset');
     this.playerCar.root.position.set(this.playerX, 0, 0);
@@ -529,6 +526,7 @@ export class GameEngine {
     this.state = STATE.PLAYING;
     this.sound.unlock();
     this.sound.setPaused(false);
+    this.sound.playIgnitionBark?.();
 
     // Pre-populate a couple distant traffic cars so highway feels alive immediately
     this.spawnTrafficVehicle(LANE_CENTERS[1], -68, 'sedan', false);
@@ -1146,10 +1144,10 @@ export class GameEngine {
       const avgFps = this.fpsFrames / this.fpsAccum;
       this.fpsAccum = 0;
       this.fpsFrames = 0;
-      if (avgFps < 40 && this.adaptiveDpr > 0.85) {
-        this.adaptiveDpr = Math.max(0.85, +(this.adaptiveDpr - 0.15).toFixed(2));
+      if (avgFps < 36 && this.adaptiveDpr > 1.0) {
+        this.adaptiveDpr = Math.max(1.0, +(this.adaptiveDpr - 0.15).toFixed(2));
         this.renderer.setPixelRatio(this.adaptiveDpr);
-      } else if (avgFps > 55 && this.adaptiveDpr < this.maxTargetDpr) {
+      } else if (avgFps > 54 && this.adaptiveDpr < this.maxTargetDpr) {
         this.adaptiveDpr = Math.min(this.maxTargetDpr, +(this.adaptiveDpr + 0.15).toFixed(2));
         this.renderer.setPixelRatio(this.adaptiveDpr);
       }

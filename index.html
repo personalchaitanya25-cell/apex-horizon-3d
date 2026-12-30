@@ -11,9 +11,6 @@
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
   <title>Strange Racers — 3D Car Racing Game</title>
   <link rel="stylesheet" href="./src/styles/main.css" />
 </head>
@@ -40,30 +37,41 @@
 
     <!-- ================= MAIN MENU ================= -->
     <section id="screen-menu" class="screen active">
-      <header class="top-bar">
-        <div class="brand-mini">
-          <img src="./favicon.png" alt="" class="brand-mini-logo" />
-          <span class="mono-label">BEST <strong id="menu-best-score">0</strong></span>
+      <header class="top-bar menu-top-bar">
+        <div class="brand-header">
+          <div class="brand-wordmark">STRANGE <span>RACERS</span></div>
+          <div class="brand-best">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 0 1-10 0V4z"></path>
+              <path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"></path>
+            </svg>
+            <span>BEST</span>
+            <strong id="menu-best-score">0</strong>
+          </div>
         </div>
 
-        <div class="top-actions">
-          <button id="btn-env-toggle" class="icon-chip" title="Switch Sunset / Day">
-            <span id="env-icon">🌅</span>
+        <div class="top-actions menu-top-actions">
+          <button id="btn-env-toggle" class="icon-chip env-chip" title="Switch Environment" aria-label="Switch Environment">
+            <span id="env-icon" class="env-svg-wrap" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M3 16h18M7 16a5 5 0 0 1 10 0"></path>
+              </svg>
+            </span>
             <span id="env-label">SUNSET</span>
           </button>
-          <button id="btn-rewards" class="icon-chip reward-chip">
+          <button id="btn-rewards" class="icon-chip reward-chip" aria-label="Rewards">
             <span class="coin-dot"></span>
             <strong id="menu-coins">1,200</strong>
             <span id="reward-badge" class="badge-dot hidden"></span>
           </button>
           <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </button>
           <button id="btn-fullscreen" class="icon-btn" aria-label="Fullscreen" title="Fullscreen">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9">
               <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
             </svg>
           </button>
@@ -71,43 +79,61 @@
       </header>
 
       <div class="menu-body">
-        <div class="hero-title-block">
-          <div class="hero-brand-row">
-            <img src="./icon-192.png" alt="Strange Racers" class="hero-logo-img" />
-            <div>
-              <div class="hero-kicker">3D HIGHWAY &bull; RACE &bull; OPEN WORLD</div>
-              <h1 class="hero-title">STRANGE <span>RACERS</span></h1>
+        <div class="hero-car-card" aria-label="Selected Car">
+          <div class="hero-car-identity">
+            <h1 class="hero-car-title" id="menu-car-name">VELOCE GT</h1>
+            <p class="hero-car-name" id="menu-car-tag">GT COUPE</p>
+          </div>
+          <div class="hero-mini-stats" aria-hidden="true">
+            <div class="mini-stat-row">
+              <span>SPEED</span>
+              <div class="mini-stat-track"><div class="mini-stat-fill" id="menu-stat-spd" style="width: 72%"></div></div>
+            </div>
+            <div class="mini-stat-row">
+              <span>ACCEL</span>
+              <div class="mini-stat-track"><div class="mini-stat-fill" id="menu-stat-acc" style="width: 68%"></div></div>
+            </div>
+            <div class="mini-stat-row">
+              <span>HANDLING</span>
+              <div class="mini-stat-track"><div class="mini-stat-fill" id="menu-stat-hnd" style="width: 65%"></div></div>
             </div>
           </div>
-          <p class="hero-car-name" id="menu-car-tag">VELOCE GT &bull; GT COUPE</p>
         </div>
 
         <div class="menu-dock">
-          <div class="mode-switch mode-switch-arcade" role="group" aria-label="Action Game Modes">
-            <button id="btn-mode-police" class="mode-btn police-tab" data-mode="police">POLICE <em>CHASE</em></button>
-            <button id="btn-mode-derby" class="mode-btn derby-tab" data-mode="derby">CRASH <em>DERBY</em></button>
-            <button id="btn-mode-disaster" class="mode-btn disaster-tab" data-mode="disaster">DISASTER</button>
-            <button id="btn-mode-stunts" class="mode-btn stunts-tab" data-mode="stunts">MEGA <em>RAMP</em></button>
-          </div>
-          <div class="mode-switch" role="group" aria-label="Game Mode">
+          <!-- Single-row collapsible mode strip (all 8 modes, never wraps to 2 lines!) -->
+          <div id="mode-drawer" class="mode-drawer hidden" role="group" aria-label="Game Modes">
             <button id="btn-mode-oneway" class="mode-btn active" data-mode="oneway">ONE-WAY</button>
-            <button id="btn-mode-twoway" class="mode-btn" data-mode="twoway">TWO-WAY <em>2X</em></button>
-            <button id="btn-mode-race" class="mode-btn race-tab" data-mode="race">RACE <em>AI</em></button>
-            <button id="btn-mode-openworld" class="mode-btn ow-tab" data-mode="openworld">OPEN <em>WORLD</em></button>
+            <button id="btn-mode-twoway" class="mode-btn" data-mode="twoway">TWO-WAY</button>
+            <button id="btn-mode-race" class="mode-btn race-tab" data-mode="race">RACE AI</button>
+            <button id="btn-mode-openworld" class="mode-btn ow-tab" data-mode="openworld">OPEN WORLD</button>
+            <button id="btn-mode-police" class="mode-btn police-tab" data-mode="police">POLICE</button>
+            <button id="btn-mode-derby" class="mode-btn derby-tab" data-mode="derby">DERBY</button>
+            <button id="btn-mode-disaster" class="mode-btn disaster-tab" data-mode="disaster">DISASTER</button>
+            <button id="btn-mode-stunts" class="mode-btn stunts-tab" data-mode="stunts">STUNTS</button>
           </div>
 
           <div class="menu-cta-row">
+            <button id="btn-mode-toggle" class="mode-toggle-btn" aria-expanded="false" aria-controls="mode-drawer">
+              <span class="mode-toggle-kicker">MODE</span>
+              <span class="mode-toggle-value">
+                <strong id="mode-active-label">ONE-WAY</strong>
+                <svg class="mode-caret" viewBox="0 0 12 12" width="11" height="11" fill="currentColor" aria-hidden="true">
+                  <path d="M2.2 4.4 6 8.2l3.8-3.8H2.2z"></path>
+                </svg>
+              </span>
+            </button>
             <button id="btn-open-garage" class="btn-secondary">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M5 17h14M6 12l2-5h8l2 5m-13 0h14v5H5z"></path>
-                <circle cx="8" cy="17" r="1.5"></circle>
-                <circle cx="16" cy="17" r="1.5"></circle>
+                <circle cx="8" cy="17" r="1.4"></circle>
+                <circle cx="16" cy="17" r="1.4"></circle>
               </svg>
               <span>GARAGE</span>
             </button>
-            <button id="btn-play" class="btn-primary">
-              <span>PLAY NOW</span>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <button id="btn-play" class="btn-primary btn-race-cta">
+              <span id="btn-play-label">RACE</span>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
                 <path d="M8 5v14l11-7z"></path>
               </svg>
             </button>
@@ -361,51 +387,94 @@
         <svg class="speedo-svg-hidden" viewBox="0 0 1 1" aria-hidden="true" style="display:none"><path id="speedo-arc" d="" /></svg>
       </div>
 
-      <!-- Responsive Multi-Touch AAA Mobile Controls -->
-      <div class="touch-controls">
-        <div class="touch-left">
+      <!-- Responsive Optical-Glass Multi-Touch Controls (individually draggable in editor) -->
+      <div id="touch-controls" class="touch-controls" data-ctrl-style="glass">
+        <div class="ctrl-slot touch-left" data-ctrl-id="steer" data-ctrl-label="STEER">
           <button id="ctrl-left" class="steer-btn" aria-label="Steer Left">
-            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M15 18l-6-6 6-6"></path>
             </svg>
           </button>
           <button id="ctrl-right" class="steer-btn" aria-label="Steer Right">
-            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9 18l6-6-6-6"></path>
             </svg>
           </button>
         </div>
 
-        <div class="touch-right">
-          <div class="action-top-row">
-            <button id="ctrl-handbrake" class="hb-btn" aria-label="Handbrake Drift">
-              <span>HB</span>
-              <small>DRIFT</small>
-            </button>
-            <button id="ctrl-nitro" class="nitro-btn" aria-label="Nitro Boost">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-                <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"></path>
-              </svg>
-              <span>NITRO</span>
-            </button>
-          </div>
-          <div class="pedal-row">
-            <button id="ctrl-brake" class="pedal-btn brake-btn" aria-label="Brake">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
-                <path d="M12 5v14M5 12l7 7 7-7"></path>
-              </svg>
-              <span>BRAKE</span>
-            </button>
-            <button id="ctrl-gas" class="pedal-btn gas-btn" aria-label="Accelerate">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
-                <path d="M12 19V5M5 12l7-7 7 7"></path>
-              </svg>
-              <span>GAS</span>
-            </button>
-          </div>
-        </div>
+        <button id="ctrl-handbrake" class="ctrl-slot hb-btn" data-ctrl-id="hb" data-ctrl-label="HB DRIFT" aria-label="Handbrake Drift">
+          <span>HB</span>
+          <small>DRIFT</small>
+        </button>
+
+        <button id="ctrl-nitro" class="ctrl-slot nitro-btn" data-ctrl-id="nitro" data-ctrl-label="NITRO" aria-label="Nitro Boost">
+          <svg class="nitro-ring-svg" viewBox="0 0 68 68" aria-hidden="true">
+            <circle class="nitro-ring-track" cx="34" cy="34" r="30.5"></circle>
+            <circle id="ctrl-nitro-ring" class="nitro-ring-fill" cx="34" cy="34" r="30.5"></circle>
+          </svg>
+          <span class="nitro-inner">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+              <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"></path>
+            </svg>
+            <span class="nitro-lbl">NITRO</span>
+          </span>
+        </button>
+
+        <button id="ctrl-brake" class="ctrl-slot pedal-btn brake-btn" data-ctrl-id="brake" data-ctrl-label="BRAKE" aria-label="Brake">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9l6 6 6-6"></path>
+          </svg>
+          <span>BRAKE</span>
+        </button>
+
+        <button id="ctrl-gas" class="ctrl-slot pedal-btn gas-btn" data-ctrl-id="gas" data-ctrl-label="GAS" aria-label="Accelerate">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 15l6-6 6 6"></path>
+          </svg>
+          <span>GAS</span>
+        </button>
       </div>
     </section>
+
+    <!-- ================= CONTROLS LAYOUT EDITOR OVERLAY ================= -->
+    <div id="controls-editor" class="controls-editor hidden" role="dialog" aria-modal="true" aria-label="Customize Controls">
+      <div class="editor-grid" aria-hidden="true"></div>
+      <div class="editor-toolbar">
+        <div class="editor-head">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="3"></rect>
+            <path d="M7 12h4M9 10v4M15.5 11h.01M17.5 13h.01"></path>
+          </svg>
+          <span>CUSTOMIZE</span>
+          <button id="editor-target-chip" class="editor-chip target-chip" title="Toggle selected control vs all">ALL</button>
+        </div>
+
+        <div class="editor-seg" id="editor-presets" aria-label="Layout Preset">
+          <button data-preset="default">DEFAULT</button>
+          <button data-preset="compact">COMPACT</button>
+          <button data-preset="swap">SWAP</button>
+        </div>
+
+        <label class="editor-slider">
+          <span>OPACITY <strong id="editor-opacity-val">82%</strong></span>
+          <input id="editor-opacity" type="range" min="20" max="100" step="2" value="82" />
+        </label>
+
+        <label class="editor-slider">
+          <span>SIZE <strong id="editor-scale-val">100%</strong></span>
+          <input id="editor-scale" type="range" min="70" max="140" step="2" value="100" />
+        </label>
+
+        <button id="editor-style-btn" class="editor-chip style-chip" title="Switch button finish">STYLE: GLASS</button>
+
+        <div class="editor-actions">
+          <button id="editor-reset" class="editor-btn ghost">RESET</button>
+          <button id="editor-cancel" class="editor-btn ghost">CANCEL</button>
+          <button id="editor-save" class="editor-btn save">SAVE</button>
+        </div>
+      </div>
+      <div class="editor-hint">Drag any control to move · Tap a control to resize or fade</div>
+    </div>
 
     <!-- ================= PAUSE OVERLAY ================= -->
     <div id="modal-pause" class="modal hidden" role="dialog" aria-modal="true">
@@ -414,6 +483,7 @@
         <h2 class="modal-title">TAKE A BREATHER</h2>
         <div class="modal-btn-stack">
           <button id="btn-resume" class="btn-primary btn-full">RESUME RACE</button>
+          <button id="btn-pause-controls" class="btn-secondary btn-full">CUSTOMIZE CONTROLS</button>
           <button id="btn-pause-restart" class="btn-secondary btn-full">RESTART</button>
           <button id="btn-pause-menu" class="btn-ghost btn-full">MAIN MENU</button>
         </div>
@@ -502,6 +572,11 @@
             <button data-val="buttons">BUTTONS</button>
             <button data-val="tilt">TILT</button>
           </div>
+        </div>
+
+        <div class="setting-row">
+          <span class="setting-label">BUTTON LAYOUT</span>
+          <button id="btn-open-customizer" class="btn-secondary btn-compact">CUSTOMIZE</button>
         </div>
 
         <div class="setting-row">

@@ -1,8 +1,15 @@
 # Dependencies & build output
 node_modules/
 dist/
+release/
+dist-electron/
 *.apk
 *.aab
+*.exe
+*.msi
+*.blockmap
+*.jks
+*.keystore
 
 # OS / Editor / Logs
 .DS_Store

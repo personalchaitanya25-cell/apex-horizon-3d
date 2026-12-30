@@ -1,0 +1,41 @@
+appId: com.apexhorizon.racing
+productName: Strange Racers
+copyright: Copyright © 2026 Strange Racers
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.ico
+  - package.json
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Strange Racers
+  deleteAppDataOnUninstall: false
+  artifactName: StrangeRacers-Setup-${version}.exe
+
+portable:
+  artifactName: StrangeRacers-Portable-${version}.exe
+
+publish:
+  provider: github
+  owner: personalchaitanya25-cell
+  repo: apex-horizon-3d

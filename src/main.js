@@ -11,7 +11,10 @@ import {
   loadSave,
   persistSave,
   getDefaultSave,
-  getTodayKey
+  getTodayKey,
+  TOUCH_PRESETS,
+  cloneTouchItems,
+  getDefaultTouchLayout
 } from './game/data.js';
 import { SoundEngine } from './game/audio.js';
 import { GameEngine } from './game/engine.js';
@@ -171,6 +174,12 @@ function updateSpeedoAndEffects(data) {
   nitroEl.style.width = `${data.nitro.toFixed(1)}%`;
   const nitroPct = $('hud-nitro-pct');
   if (nitroPct) nitroPct.textContent = `${Math.round(data.nitro)}%`;
+  const nitroRing = $('ctrl-nitro-ring');
+  if (nitroRing) {
+    const circ = 191.64;
+    const frac = Math.max(0, Math.min(1, data.nitro / 100));
+    nitroRing.style.strokeDashoffset = (circ * (1 - frac)).toFixed(2);
+  }
   $('ctrl-nitro').classList.toggle('empty', data.nitro < 5);
 
   const speedOverlay = $('speed-overlay');
@@ -501,32 +510,53 @@ function isDailyAvailable() {
   return save.daily.lastClaimDay !== getTodayKey();
 }
 
+const MODE_LABELS = {
+  oneway: 'ONE-WAY',
+  twoway: 'TWO-WAY',
+  race: 'RACE AI',
+  openworld: 'OPEN WORLD',
+  police: 'POLICE',
+  derby: 'DERBY',
+  disaster: 'DISASTER',
+  stunts: 'STUNTS'
+};
+
+const ENV_SVGS = {
+  sunset: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M3 16h18M7 16a5 5 0 0 1 10 0"></path></svg>',
+  day: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>',
+  desert: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18c4-5 7-5 11 0 3-4 6-4 9 0"></path><circle cx="17" cy="7" r="2.5"></circle></svg>',
+  snow: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"></path></svg>'
+};
+
 function refreshMenuMeta() {
   const car = getCarById(save.selectedCarId);
+  const stats = getEffectiveCarStats(car, save.upgrades[car.id]);
   $('menu-coins').textContent = fmtNum(save.coins);
   $('garage-coins').textContent = fmtNum(save.coins);
   $('menu-best-score').textContent = fmtNum(save.bestScore || 0);
-  $('menu-car-tag').textContent = `${car.name.toUpperCase()} • ${car.classLabel}`;
+  if ($('menu-car-name')) $('menu-car-name').textContent = car.name.toUpperCase();
+  $('menu-car-tag').textContent = car.classLabel;
+  if ($('menu-stat-spd')) $('menu-stat-spd').style.width = `${stats.ratings.speed}%`;
+  if ($('menu-stat-acc')) $('menu-stat-acc').style.width = `${stats.ratings.accel}%`;
+  if ($('menu-stat-hnd')) $('menu-stat-hnd').style.width = `${stats.ratings.handling}%`;
   $('reward-badge').classList.toggle('hidden', !isDailyAvailable());
 
-  const envMeta = {
-    sunset: ['🌅', 'SUNSET'],
-    day: ['☀️', 'DAY'],
-    desert: ['🏜️', 'DESERT'],
-    snow: ['❄️', 'SNOW']
-  };
-  const [eIcon, eLbl] = envMeta[save.settings.environment] || envMeta.sunset;
-  $('env-icon').textContent = eIcon;
-  $('env-label').textContent = eLbl;
+  const envId = save.settings.environment || 'sunset';
+  const envLabels = { sunset: 'SUNSET', day: 'DAY', desert: 'DESERT', snow: 'SNOW' };
+  $('env-icon').innerHTML = ENV_SVGS[envId] || ENV_SVGS.sunset;
+  $('env-label').textContent = envLabels[envId] || 'SUNSET';
 
-  $('btn-mode-oneway').classList.toggle('active', save.mode === 'oneway');
-  $('btn-mode-twoway').classList.toggle('active', save.mode === 'twoway');
-  $('btn-mode-race').classList.toggle('active', save.mode === 'race');
-  $('btn-mode-openworld').classList.toggle('active', save.mode === 'openworld');
-  $('btn-mode-police').classList.toggle('active', save.mode === 'police');
-  $('btn-mode-derby').classList.toggle('active', save.mode === 'derby');
-  $('btn-mode-disaster').classList.toggle('active', save.mode === 'disaster');
-  $('btn-mode-stunts').classList.toggle('active', save.mode === 'stunts');
+  if ($('mode-active-label')) {
+    $('mode-active-label').textContent = MODE_LABELS[save.mode] || 'ONE-WAY';
+  }
+  if ($('btn-play-label')) {
+    $('btn-play-label').textContent = save.mode === 'openworld' ? 'DRIVE' : 'RACE';
+  }
+
+  for (const m of Object.keys(MODE_LABELS)) {
+    const el = $(`btn-mode-${m}`);
+    if (el) el.classList.toggle('active', save.mode === m);
+  }
 }
 
 function updateRotateHint() {
@@ -847,10 +877,304 @@ function attachTiltListener() {
 
 function applyControlsVisibility() {
   const isTilt = save.settings.controls === 'tilt';
-  document.querySelector('.touch-left').style.opacity = isTilt ? '0.35' : '1';
+  document.querySelector('.touch-left').style.opacity = isTilt ? '0.32' : '';
 }
 
-// ================= MULTI-TOUCH CONTROLS =================
+// ================= MULTI-TOUCH CONTROLS & LAYOUT CUSTOMIZER =================
+const touchControlsEl = $('touch-controls');
+const editorEl = $('controls-editor');
+const ctrlSlots = Array.from(document.querySelectorAll('.ctrl-slot'));
+const STYLE_ORDER = ['glass', 'outline', 'solid'];
+const SLOT_LABELS = { steer: 'STEER', gas: 'GAS', brake: 'BRAKE', nitro: 'NITRO', hb: 'HB DRIFT' };
+
+let isEditingControls = false;
+let editorSource = null; // 'pause' | 'settings'
+let editorDraft = null;
+let selectedSlotId = null; // null => ALL controls
+
+function deepCloneLayout(src) {
+  const base = src || getDefaultTouchLayout();
+  const items = {};
+  for (const k of ['steer', 'gas', 'brake', 'nitro', 'hb']) {
+    const it = base.items?.[k] || TOUCH_PRESETS.default.items[k];
+    items[k] = {
+      x: Number.isFinite(it.x) ? it.x : TOUCH_PRESETS.default.items[k].x,
+      y: Number.isFinite(it.y) ? it.y : TOUCH_PRESETS.default.items[k].y,
+      scale: Number.isFinite(it.scale) ? it.scale : 1.0,
+      opacity: Number.isFinite(it.opacity) ? it.opacity : null
+    };
+  }
+  return {
+    preset: base.preset || 'default',
+    style: STYLE_ORDER.includes(base.style) ? base.style : 'glass',
+    globalOpacity: Number.isFinite(base.globalOpacity) ? base.globalOpacity : 0.82,
+    globalScale: Number.isFinite(base.globalScale) ? base.globalScale : 1.0,
+    items
+  };
+}
+
+function clampSlotPct(xPct, yPct, slotEl) {
+  const vw = Math.max(320, window.innerWidth || 920);
+  const vh = Math.max(320, window.innerHeight || 460);
+  const rect = slotEl ? slotEl.getBoundingClientRect() : null;
+  const hw = rect && rect.width > 10 ? Math.min(vw * 0.25, rect.width * 0.5 + 8) : 44;
+  const hh = rect && rect.height > 10 ? Math.min(vh * 0.25, rect.height * 0.5 + 8) : 40;
+  const minX = (hw / vw) * 100;
+  const maxX = 100 - minX;
+  const minY = Math.max(12, (hh / vh) * 100);
+  const maxY = 100 - Math.max(4, (hh / vh) * 100);
+  return {
+    x: Math.max(minX, Math.min(maxX, xPct)),
+    y: Math.max(minY, Math.min(maxY, yPct))
+  };
+}
+
+function applyTouchLayout(layout = save.settings.touchLayout) {
+  const l = layout || getDefaultTouchLayout();
+  if (!touchControlsEl) return;
+  touchControlsEl.dataset.ctrlStyle = l.style || 'glass';
+
+  for (const el of ctrlSlots) {
+    const id = el.dataset.ctrlId;
+    const item = l.items?.[id] || TOUCH_PRESETS.default.items[id];
+    if (!item) continue;
+    const scale = Math.max(0.65, Math.min(1.5, (item.scale ?? 1.0) * (l.globalScale ?? 1.0)));
+    const op = Math.max(0.20, Math.min(1.0, item.opacity ?? l.globalOpacity ?? 0.82));
+    el.style.setProperty('--slot-scale', scale.toFixed(3));
+    el.style.setProperty('--slot-opacity', op.toFixed(2));
+    el.style.setProperty('--slot-x', `${item.x.toFixed(2)}%`);
+    el.style.setProperty('--slot-y', `${item.y.toFixed(2)}%`);
+    // Clamp after scale is applied if viewport dimensions are visible
+    if (el.offsetWidth > 0) {
+      const clamped = clampSlotPct(item.x, item.y, el);
+      el.style.setProperty('--slot-x', `${clamped.x.toFixed(2)}%`);
+      el.style.setProperty('--slot-y', `${clamped.y.toFixed(2)}%`);
+    }
+    el.classList.toggle('is-selected', isEditingControls && selectedSlotId === id);
+  }
+}
+
+function syncEditorToolbar() {
+  if (!editorDraft) return;
+  const targetChip = $('editor-target-chip');
+  targetChip.textContent = selectedSlotId ? `${SLOT_LABELS[selectedSlotId] || selectedSlotId}` : 'ALL';
+  $('editor-style-btn').textContent = `STYLE: ${(editorDraft.style || 'glass').toUpperCase()}`;
+
+  document.querySelectorAll('#editor-presets button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.preset === editorDraft.preset);
+  });
+
+  const opInput = $('editor-opacity');
+  const scInput = $('editor-scale');
+  if (selectedSlotId && editorDraft.items[selectedSlotId]) {
+    const it = editorDraft.items[selectedSlotId];
+    const opPct = Math.round((it.opacity ?? editorDraft.globalOpacity) * 100);
+    const scPct = Math.round((it.scale ?? 1.0) * 100);
+    opInput.value = opPct;
+    $('editor-opacity-val').textContent = `${opPct}%`;
+    scInput.value = scPct;
+    $('editor-scale-val').textContent = `${scPct}%`;
+  } else {
+    const opPct = Math.round((editorDraft.globalOpacity ?? 0.82) * 100);
+    const scPct = Math.round((editorDraft.globalScale ?? 1.0) * 100);
+    opInput.value = opPct;
+    $('editor-opacity-val').textContent = `${opPct}%`;
+    scInput.value = scPct;
+    $('editor-scale-val').textContent = `${scPct}%`;
+  }
+}
+
+function openControlsEditor(source = 'settings') {
+  sound.unlock();
+  sound.playUiTap();
+  editorSource = source;
+  editorDraft = deepCloneLayout(save.settings.touchLayout);
+  selectedSlotId = 'gas';
+  isEditingControls = true;
+
+  // Clear any held inputs before editing
+  engine.input.left = false;
+  engine.input.right = false;
+  engine.input.accel = false;
+  engine.input.brake = false;
+  engine.input.handbrake = false;
+  engine.input.nitro = false;
+  document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'));
+
+  if (source === 'settings') {
+    $('modal-settings').classList.add('hidden');
+    touchControlsEl.classList.add('editor-preview');
+  } else if (source === 'pause') {
+    $('modal-pause').classList.add('hidden');
+  }
+
+  // Temporarily ensure parent HUD section is visible when previewing from menu
+  const gameScreen = $('screen-hud');
+  if (source === 'settings' && gameScreen && !gameScreen.classList.contains('active')) {
+    touchControlsEl.dataset.wasDetached = '1';
+    document.body.appendChild(touchControlsEl);
+  }
+
+  touchControlsEl.classList.add('is-editing');
+  document.body.classList.add('is-editing-controls');
+  editorEl.classList.remove('hidden');
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+}
+
+function closeControlsEditor(commit = false) {
+  if (!isEditingControls) return;
+  sound.playUiTap();
+  if (commit && editorDraft) {
+    save.settings.touchLayout = deepCloneLayout(editorDraft);
+    persistSave(save);
+  }
+  isEditingControls = false;
+  selectedSlotId = null;
+  editorDraft = null;
+
+  touchControlsEl.classList.remove('is-editing', 'editor-preview');
+  document.body.classList.remove('is-editing-controls');
+  editorEl.classList.add('hidden');
+
+  if (touchControlsEl.dataset.wasDetached === '1') {
+    delete touchControlsEl.dataset.wasDetached;
+    $('screen-hud')?.appendChild(touchControlsEl);
+  }
+
+  applyTouchLayout(save.settings.touchLayout);
+  applyControlsVisibility();
+
+  if (editorSource === 'settings') {
+    $('modal-settings').classList.remove('hidden');
+  } else if (editorSource === 'pause') {
+    $('modal-pause').classList.remove('hidden');
+  }
+  editorSource = null;
+}
+
+// Editor toolbar wiring
+$('editor-target-chip').addEventListener('click', () => {
+  sound.playUiTap();
+  selectedSlotId = selectedSlotId ? null : 'gas';
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+});
+
+document.querySelectorAll('#editor-presets button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (!editorDraft) return;
+    sound.playUiTap();
+    const key = btn.dataset.preset;
+    editorDraft.preset = key;
+    editorDraft.items = cloneTouchItems(key);
+    editorDraft.globalScale = 1.0;
+    applyTouchLayout(editorDraft);
+    syncEditorToolbar();
+  });
+});
+
+$('editor-style-btn').addEventListener('click', () => {
+  if (!editorDraft) return;
+  sound.playUiTap();
+  const idx = STYLE_ORDER.indexOf(editorDraft.style);
+  editorDraft.style = STYLE_ORDER[(idx + 1) % STYLE_ORDER.length];
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+});
+
+$('editor-opacity').addEventListener('input', (e) => {
+  if (!editorDraft) return;
+  const val = Math.max(0.2, Math.min(1.0, Number(e.target.value) / 100));
+  if (selectedSlotId && editorDraft.items[selectedSlotId]) {
+    editorDraft.items[selectedSlotId].opacity = val;
+  } else {
+    editorDraft.globalOpacity = val;
+    for (const k of Object.keys(editorDraft.items)) editorDraft.items[k].opacity = null;
+  }
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+});
+
+$('editor-scale').addEventListener('input', (e) => {
+  if (!editorDraft) return;
+  const val = Math.max(0.7, Math.min(1.4, Number(e.target.value) / 100));
+  if (selectedSlotId && editorDraft.items[selectedSlotId]) {
+    editorDraft.items[selectedSlotId].scale = val;
+    editorDraft.preset = 'custom';
+  } else {
+    editorDraft.globalScale = val;
+  }
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+});
+
+$('editor-reset').addEventListener('click', () => {
+  if (!editorDraft) return;
+  sound.playUiTap();
+  editorDraft = getDefaultTouchLayout();
+  selectedSlotId = 'gas';
+  applyTouchLayout(editorDraft);
+  syncEditorToolbar();
+});
+$('editor-cancel').addEventListener('click', () => closeControlsEditor(false));
+$('editor-save').addEventListener('click', () => closeControlsEditor(true));
+
+$('btn-open-customizer')?.addEventListener('click', () => openControlsEditor('settings'));
+$('btn-pause-controls')?.addEventListener('click', () => openControlsEditor('pause'));
+
+// Drag-to-reposition handler for every .ctrl-slot when editing
+for (const slot of ctrlSlots) {
+  let dragId = null;
+  let startX = 0;
+  let startY = 0;
+  let origXPct = 0;
+  let origYPct = 0;
+
+  slot.addEventListener('pointerdown', (e) => {
+    if (!isEditingControls || !editorDraft) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const id = slot.dataset.ctrlId;
+    selectedSlotId = id;
+    dragId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    origXPct = editorDraft.items[id].x;
+    origYPct = editorDraft.items[id].y;
+    try { slot.setPointerCapture(e.pointerId); } catch {}
+    applyTouchLayout(editorDraft);
+    syncEditorToolbar();
+  }, { capture: true });
+
+  slot.addEventListener('pointermove', (e) => {
+    if (!isEditingControls || !editorDraft || dragId !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const vw = Math.max(320, window.innerWidth || 920);
+    const vh = Math.max(320, window.innerHeight || 460);
+    const nx = origXPct + ((e.clientX - startX) / vw) * 100;
+    const ny = origYPct + ((e.clientY - startY) / vh) * 100;
+    const clamped = clampSlotPct(nx, ny, slot);
+    const id = slot.dataset.ctrlId;
+    editorDraft.items[id].x = Number(clamped.x.toFixed(2));
+    editorDraft.items[id].y = Number(clamped.y.toFixed(2));
+    editorDraft.preset = 'custom';
+    applyTouchLayout(editorDraft);
+    document.querySelectorAll('#editor-presets button').forEach((b) => b.classList.remove('active'));
+  }, { capture: true });
+
+  const endDrag = (e) => {
+    if (dragId === e.pointerId) dragId = null;
+  };
+  slot.addEventListener('pointerup', endDrag, { capture: true });
+  slot.addEventListener('pointercancel', endDrag, { capture: true });
+}
+
+window.addEventListener('resize', () => {
+  applyTouchLayout(isEditingControls && editorDraft ? editorDraft : save.settings.touchLayout);
+});
+
 function haptic(ms = 10) {
   try { navigator.vibrate?.(ms); } catch {}
 }
@@ -865,6 +1189,7 @@ function bindHoldControl(el, keyName) {
   };
 
   el.addEventListener('pointerdown', (e) => {
+    if (isEditingControls) return;
     e.preventDefault();
     sound.unlock();
     activePointers.add(e.pointerId);
@@ -909,6 +1234,7 @@ function resolveSteerDir(clientX) {
 }
 
 touchLeftPad.addEventListener('pointerdown', (e) => {
+  if (isEditingControls) return;
   e.preventDefault();
   sound.unlock();
   try { touchLeftPad.setPointerCapture(e.pointerId); } catch {}
@@ -917,7 +1243,7 @@ touchLeftPad.addEventListener('pointerdown', (e) => {
   applySteerPad();
 });
 touchLeftPad.addEventListener('pointermove', (e) => {
-  if (!steerPointers.has(e.pointerId)) return;
+  if (isEditingControls || !steerPointers.has(e.pointerId)) return;
   const next = resolveSteerDir(e.clientX);
   if (steerPointers.get(e.pointerId) !== next) {
     steerPointers.set(e.pointerId, next);
@@ -938,6 +1264,9 @@ bindHoldControl($('ctrl-brake'), 'brake');
 bindHoldControl($('ctrl-handbrake'), 'handbrake');
 bindHoldControl($('ctrl-nitro'), 'nitro');
 
+// Apply saved layout immediately on boot
+applyTouchLayout(save.settings.touchLayout);
+
 // Bonus keyboard controls (seamless testing on laptops without affecting mobile touch)
 const keyMap = {
   ArrowLeft: ['left', 'ctrl-left'],
@@ -956,6 +1285,10 @@ const keyMap = {
 };
 
 window.addEventListener('keydown', (e) => {
+  if (isEditingControls) {
+    if (e.code === 'Escape') closeControlsEditor(false);
+    return;
+  }
   const isDriving = engine.state === 'playing' || engine.state === 'race' || engine.state === 'openworld' ||
     engine.state === 'police' || engine.state === 'derby' || engine.state === 'disaster' || engine.state === 'stunts';
   if (e.code === 'Escape' && isDriving) {
@@ -1306,12 +1639,42 @@ $('btn-env-toggle').addEventListener('click', () => {
   syncSettingsUI();
 });
 
+function setModeDrawerOpen(open) {
+  const drawer = $('mode-drawer');
+  const toggle = $('btn-mode-toggle');
+  if (!drawer || !toggle) return;
+  drawer.classList.toggle('hidden', !open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.classList.toggle('open', open);
+}
+
+$('btn-mode-toggle')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.unlock(); sound.playUiTap();
+  const isOpen = !$('mode-drawer').classList.contains('hidden');
+  setModeDrawerOpen(!isOpen);
+});
+
+document.addEventListener('click', (e) => {
+  const drawer = $('mode-drawer');
+  const toggle = $('btn-mode-toggle');
+  if (!drawer || drawer.classList.contains('hidden')) return;
+  if (!drawer.contains(e.target) && !toggle?.contains(e.target)) {
+    setModeDrawerOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') setModeDrawerOpen(false);
+});
+
 $('btn-mode-oneway').addEventListener('click', () => {
   sound.unlock(); sound.playUiTap();
   save.mode = 'oneway';
   persistSave(save);
   engine.setMode('oneway');
   refreshMenuMeta();
+  setModeDrawerOpen(false);
 });
 $('btn-mode-twoway').addEventListener('click', () => {
   sound.unlock(); sound.playUiTap();
@@ -1319,18 +1682,21 @@ $('btn-mode-twoway').addEventListener('click', () => {
   persistSave(save);
   engine.setMode('twoway');
   refreshMenuMeta();
+  setModeDrawerOpen(false);
 });
 $('btn-mode-race').addEventListener('click', () => {
   sound.unlock(); sound.playUiTap();
   save.mode = 'race';
   persistSave(save);
   refreshMenuMeta();
+  setModeDrawerOpen(false);
 });
 $('btn-mode-openworld').addEventListener('click', () => {
   sound.unlock(); sound.playUiTap();
   save.mode = 'openworld';
   persistSave(save);
   refreshMenuMeta();
+  setModeDrawerOpen(false);
 });
 for (const m of ['police', 'derby', 'disaster', 'stunts']) {
   $(`btn-mode-${m}`).addEventListener('click', () => {
@@ -1338,6 +1704,7 @@ for (const m of ['police', 'derby', 'disaster', 'stunts']) {
     save.mode = m;
     persistSave(save);
     refreshMenuMeta();
+    setModeDrawerOpen(false);
   });
 }
 $('btn-arc-restart').addEventListener('click', () => startArcadeMode(lastRunMode));

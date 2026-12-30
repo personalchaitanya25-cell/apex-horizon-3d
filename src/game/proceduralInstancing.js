@@ -771,6 +771,133 @@ export function getInstancedPropKit() {
   }
   const parkCanopyLoGeo = mergeGeometries(parkCardsLo);
 
+  // --- Variant B: Strong S-sweep coastal palm + fuller compact drooping crown ---
+  const palmTrunkBGeo = new THREE.CylinderGeometry(0.10, 0.27, 1, 8, 5);
+  palmTrunkBGeo.translate(0, 0.5, 0);
+  {
+    const pp = palmTrunkBGeo.attributes.position;
+    for (let i = 0; i < pp.count; i++) {
+      const y = pp.getY(i);
+      pp.setX(i, pp.getX(i) + Math.sin(y * Math.PI * 0.95) * 0.24 - y * 0.08);
+      pp.setZ(i, pp.getZ(i) + Math.cos(y * Math.PI * 0.8) * 0.06 - 0.06);
+    }
+    palmTrunkBGeo.computeVertexNormals();
+  }
+  const palmCrownBHiGeo = mergeGeometries([
+    ...Array.from({ length: 8 }, (_, i) =>
+      buildSinglePalmFrond(2.85, 5, (i / 8) * Math.PI * 2 + 0.18, 0.28, 0.96)
+    ),
+    ...Array.from({ length: 6 }, (_, i) =>
+      buildSinglePalmFrond(2.35, 4, (i / 6) * Math.PI * 2 + 0.52, -0.46, 0.88)
+    )
+  ]);
+
+  // --- Variant B: Broad asymmetric coastal cedar pine ---
+  const pineBRng = createRng(9127);
+  const pineTrunkBParts = [
+    buildBranchSegment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.14, 2.8, 0.08), 0.38, 0.21, 7, 0.12),
+    buildBranchSegment(new THREE.Vector3(-0.14, 2.7, 0.08), new THREE.Vector3(0.08, 5.9, -0.06), 0.21, 0.06, 6, -0.10),
+    buildBranchSegment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.58, 0), 0.56, 0.36, 6, 0.0)
+  ];
+  for (let s = 0; s < 4; s++) {
+    const ang = (s / 4) * Math.PI * 2 + 0.7;
+    const y0 = 1.6 + s * 0.52;
+    pineTrunkBParts.push(buildBranchSegment(
+      new THREE.Vector3(-0.04, y0, 0.02),
+      new THREE.Vector3(Math.cos(ang) * 1.15, y0 - 0.12, Math.sin(ang) * 1.15),
+      0.085, 0.028, 5
+    ));
+  }
+  const pineTrunkBGeo = mergeGeometries(pineTrunkBParts);
+  const pineCardsBHi = [];
+  const pineBWhorls = [
+    { y: 1.75, count: 7, w: 2.95, h: 2.75, pitch: 1.44, rOff: 0.22 },
+    { y: 2.85, count: 6, w: 2.65, h: 2.45, pitch: 1.36, rOff: 0.18 },
+    { y: 3.95, count: 6, w: 2.15, h: 2.05, pitch: 1.24, rOff: 0.14 },
+    { y: 4.95, count: 5, w: 1.65, h: 1.65, pitch: 1.06, rOff: 0.08 },
+    { y: 5.75, count: 4, w: 1.15, h: 1.30, pitch: 0.72, rOff: 0.04 }
+  ];
+  for (let wi = 0; wi < pineBWhorls.length; wi++) {
+    const wh = pineBWhorls[wi];
+    const aoT = 0.54 + (wi / pineBWhorls.length) * 0.38;
+    for (let k = 0; k < wh.count; k++) {
+      const yaw = (k / wh.count) * Math.PI * 2 + wi * 0.66 + (pineBRng() - 0.5) * 0.32;
+      pineCardsBHi.push(buildFoliageCardGeo(
+        wh.w * (0.86 + pineBRng() * 0.28), wh.h * (0.86 + pineBRng() * 0.26),
+        Math.sin(yaw) * wh.rOff, wh.y + (pineBRng() - 0.5) * 0.24, Math.cos(yaw) * wh.rOff,
+        yaw, wh.pitch + (pineBRng() - 0.5) * 0.18, (pineBRng() - 0.5) * 0.20,
+        0.34, aoT, Math.min(1.12, aoT + 0.32)
+      ));
+    }
+  }
+  const pineCanopyBHiGeo = mergeGeometries(pineCardsBHi);
+
+  // --- Broadleaf Variant B: Tall upright maple/elm ---
+  const parkBRng = createRng(4111);
+  const parkBBranches = [
+    { tip: new THREE.Vector3( 0.95, 5.45,  0.55), r: 0.12 },
+    { tip: new THREE.Vector3(-0.92, 5.75, -0.42), r: 0.12 },
+    { tip: new THREE.Vector3(-0.35, 6.35,  0.88), r: 0.11 },
+    { tip: new THREE.Vector3( 0.45, 6.55, -0.78), r: 0.11 },
+    { tip: new THREE.Vector3( 0.05, 7.15,  0.08), r: 0.10 }
+  ];
+  const parkTrunkBParts = [
+    buildBranchSegment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.55, 0), 0.44, 0.28, 7),
+    buildBranchSegment(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(0.06, 2.85, -0.04), 0.28, 0.20, 7, 0.10),
+    buildBranchSegment(new THREE.Vector3(0.06, 2.75, -0.04), new THREE.Vector3(-0.04, 4.45, 0.04), 0.20, 0.14, 6, -0.08)
+  ];
+  for (const br of parkBBranches) {
+    parkTrunkBParts.push(buildBranchSegment(new THREE.Vector3(0, 3.6 + parkBRng() * 0.6, 0), br.tip, br.r, br.r * 0.4, 5, (parkBRng() - 0.5) * 0.14));
+  }
+  const parkTrunkBGeo = mergeGeometries(parkTrunkBParts);
+  const parkCardsBHi = [];
+  for (let ci = 0; ci < parkBBranches.length; ci++) {
+    const cc = parkBBranches[ci].tip;
+    for (let k = 0; k < 6; k++) {
+      const yaw = (k / 6) * Math.PI * 2 + ci * 1.1 + (parkBRng() - 0.5) * 0.5;
+      parkCardsBHi.push(buildFoliageCardGeo(
+        1.55 + parkBRng() * 0.75, 1.85 + parkBRng() * 0.85,
+        cc.x + (parkBRng() - 0.5) * 0.65, cc.y - 0.55 + (parkBRng() - 0.5) * 0.65, cc.z + (parkBRng() - 0.5) * 0.65,
+        yaw, 0.22 + parkBRng() * 0.72, (parkBRng() - 0.5) * 0.55,
+        0.22, 0.52, 1.10
+      ));
+    }
+  }
+  const parkCanopyBHiGeo = mergeGeometries(parkCardsBHi);
+
+  // --- Broadleaf Variant C: Asymmetric wide-leaning boulevard tree ---
+  const parkCRng = createRng(8209);
+  const parkCBranches = [
+    { tip: new THREE.Vector3( 1.95, 4.15,  0.45), r: 0.15 },
+    { tip: new THREE.Vector3( 1.25, 4.65, -1.15), r: 0.13 },
+    { tip: new THREE.Vector3(-0.95, 4.55,  1.25), r: 0.13 },
+    { tip: new THREE.Vector3(-1.35, 3.95, -0.55), r: 0.12 },
+    { tip: new THREE.Vector3( 0.62, 5.25,  0.35), r: 0.12 }
+  ];
+  const parkTrunkCParts = [
+    buildBranchSegment(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.55, 0), 0.50, 0.32, 7),
+    buildBranchSegment(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(0.32, 2.35, 0.12), 0.32, 0.22, 7, 0.14),
+    buildBranchSegment(new THREE.Vector3(0.32, 2.25, 0.12), new THREE.Vector3(0.45, 3.45, 0.08), 0.22, 0.15, 6, -0.06)
+  ];
+  for (const br of parkCBranches) {
+    parkTrunkCParts.push(buildBranchSegment(new THREE.Vector3(0.28, 2.65 + parkCRng() * 0.5, 0.08), br.tip, br.r, br.r * 0.42, 5, (parkCRng() - 0.5) * 0.18));
+  }
+  const parkTrunkCGeo = mergeGeometries(parkTrunkCParts);
+  const parkCardsCHi = [];
+  for (let ci = 0; ci < parkCBranches.length; ci++) {
+    const cc = parkCBranches[ci].tip;
+    for (let k = 0; k < 6; k++) {
+      const yaw = (k / 6) * Math.PI * 2 + ci * 0.85 + (parkCRng() - 0.5) * 0.5;
+      parkCardsCHi.push(buildFoliageCardGeo(
+        1.90 + parkCRng() * 0.85, 1.55 + parkCRng() * 0.68,
+        cc.x + (parkCRng() - 0.5) * 0.85, cc.y - 0.55 + (parkCRng() - 0.5) * 0.48, cc.z + (parkCRng() - 0.5) * 0.85,
+        yaw, 0.35 + parkCRng() * 0.85, (parkCRng() - 0.5) * 0.62,
+        0.24, 0.48, 1.12
+      ));
+    }
+  }
+  const parkCanopyCHiGeo = mergeGeometries(parkCardsCHi);
+
   const grassTuftHiGeo = buildGrassTuftGeo(4, 0.84, 0.52);
   const grassTuftLoGeo = buildGrassTuftGeo(2, 0.74, 0.46);
 
@@ -943,14 +1070,22 @@ export function getInstancedPropKit() {
     contactShadowTex,
     geo: {
       palmTrunkGeo,
+      palmTrunkBGeo,
       palmTrunkLowGeo,
       palmCrownHiGeo,
+      palmCrownBHiGeo,
       palmCrownLoGeo,
       pineTrunkGeo,
+      pineTrunkBGeo,
       pineCanopyHiGeo,
+      pineCanopyBHiGeo,
       pineCanopyLoGeo,
       parkTrunkGeo,
+      parkTrunkBGeo,
+      parkTrunkCGeo,
       parkCanopyHiGeo,
+      parkCanopyBHiGeo,
+      parkCanopyCHiGeo,
       parkCanopyLoGeo,
       grassTuftHiGeo,
       grassTuftLoGeo,

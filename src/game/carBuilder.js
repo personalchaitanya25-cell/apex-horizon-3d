@@ -129,31 +129,31 @@ function ensureSharedTextures() {
     sharedCarbonMat = new THREE.MeshStandardMaterial({
       map: sharedCarbonTex,
       normalMap: pbr.carbonNormalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughnessMap: pbr.carbonRoughMap,
       color: 0xffffff,
-      metalness: 0.48,
-      roughness: 0.30,
-      envMapIntensity: 1.7
+      metalness: 0.42,
+      roughness: 0.36,
+      envMapIntensity: 1.1
     });
   }
   if (!sharedGlossBlackMat) {
     sharedGlossBlackMat = new THREE.MeshPhysicalMaterial({
       color: 0x0e1218,
-      metalness: 0.45,
-      roughness: 0.14,
+      metalness: 0.35,
+      roughness: 0.18,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 2.0
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.25
     });
   }
   if (!sharedTireMat) {
     sharedTireMat = new THREE.MeshStandardMaterial({
-      color: 0x151920,
+      color: 0x161a22,
       normalMap: pbr.tireNormalMap,
-      normalScale: new THREE.Vector2(0.90, 0.90),
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughness: 0.88,
-      metalness: 0.05
+      metalness: 0.04
     });
   }
   if (!sharedTireGeo) sharedTireGeo = createLatheTireGeometry(0.36, 0.28);
@@ -162,63 +162,63 @@ function ensureSharedTextures() {
   if (!sharedRotorMat) {
     sharedRotorMat = new THREE.MeshStandardMaterial({
       map: sharedRotorTex,
-      metalness: 0.92,
-      roughness: 0.24
+      metalness: 0.86,
+      roughness: 0.28
     });
   }
   if (!sharedPipeMat) {
     sharedPipeMat = new THREE.MeshStandardMaterial({
-      color: 0xd0d9e4,
+      color: 0xc8d2de,
       normalMap: pbr.brushedNormalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: pbr.brushedRoughMap,
-      metalness: 0.96,
-      roughness: 0.19,
-      envMapIntensity: 1.9
+      metalness: 0.88,
+      roughness: 0.26,
+      envMapIntensity: 1.25
     });
   }
   if (!sharedChromeMat) {
     sharedChromeMat = new THREE.MeshStandardMaterial({
-      color: 0xe6edf6,
-      metalness: 0.98,
-      roughness: 0.10,
-      envMapIntensity: 2.1
+      color: 0xdce4ee,
+      metalness: 0.92,
+      roughness: 0.18,
+      envMapIntensity: 1.35
     });
   }
   if (!sharedHeatRingMat) {
     sharedHeatRingMat = new THREE.MeshStandardMaterial({
       color: 0x4b74ff,
       emissive: 0x1e38aa,
-      emissiveIntensity: 0.42,
-      metalness: 0.92,
-      roughness: 0.18
+      emissiveIntensity: 0.38,
+      metalness: 0.88,
+      roughness: 0.22
     });
   }
   if (!sharedGlassMat) {
     sharedGlassMat = new THREE.MeshPhysicalMaterial({
       color: 0x101c28,
-      metalness: 0.82,
-      roughness: 0.03,
+      metalness: 0.62,
+      roughness: 0.09,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.015,
-      reflectivity: 1.0,
+      clearcoatRoughness: 0.04,
+      reflectivity: 0.9,
       ior: 1.52,
       transparent: true,
-      opacity: 0.68,
-      envMapIntensity: 3.1
+      opacity: 0.72,
+      envMapIntensity: 1.45
     });
   }
   if (!sharedSmokedGlassMat) {
     sharedSmokedGlassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0b1118,
-      metalness: 0.86,
-      roughness: 0.04,
+      metalness: 0.65,
+      roughness: 0.10,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.015,
-      reflectivity: 1.0,
+      clearcoatRoughness: 0.04,
+      reflectivity: 0.9,
       transparent: true,
-      opacity: 0.78,
-      envMapIntensity: 2.8
+      opacity: 0.80,
+      envMapIntensity: 1.35
     });
   }
   if (!sharedHeadMat) {
@@ -1079,22 +1079,16 @@ export function buildSportsCar(carDef, paintDef) {
   const { m, bodyGeo, canopyGeo, splitterGeo } = cached;
   const { L, W, H, halfL, halfW, style, isMuscle, isHyper, frontZ, rearZ, trackFrontX, trackRearX } = m;
 
-  const pbr = getPBRKit();
   const isPearl = paintDef.id === 'pearl';
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintDef.hex,
-    metalness: isPearl ? 0.52 : Math.max(0.74, paintDef.metalness),
-    roughness: isPearl ? 0.88 : Math.max(0.86, Math.min(1.0, paintDef.roughness * 4.8)),
-    roughnessMap: pbr.carFlakeRoughMap,
-    normalMap: pbr.carPanelNormalMap,
-    normalScale: new THREE.Vector2(0.22, 0.22),
+    metalness: isPearl ? 0.36 : Math.min(0.66, Math.max(0.45, paintDef.metalness)),
+    roughness: isPearl ? 0.24 : 0.17,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.022,
-    clearcoatNormalMap: pbr.clearcoatNormalMap,
-    clearcoatNormalScale: new THREE.Vector2(0.08, 0.08),
-    reflectivity: 1.0,
-    ior: 1.56,
-    envMapIntensity: 2.75
+    clearcoatRoughness: 0.055,
+    reflectivity: 0.9,
+    ior: 1.52,
+    envMapIntensity: 1.42
   });
 
   const accentMat = new THREE.MeshStandardMaterial({
@@ -1371,10 +1365,18 @@ export function buildSportsCar(carDef, paintDef) {
     chassis.add(fin);
   }
 
-  // 8) Flush swept-back teardrop LED DRL headlights contoured right onto the sloped front nose-fender curve!
+  // 8) Flush swept-back sculpted teardrop LED DRL headlights (ZERO square boxes!)
   const hlStation = sampleBodyStation(0.068, m);
   const hlY = hlStation.yDeck + 0.015;
   const hlZ = hlStation.z;
+  const hlBezelGeo = new THREE.SphereGeometry(0.18, 14, 8);
+  hlBezelGeo.scale(1.02, 0.16, 0.78);
+  const hlDrlGeo = new THREE.CapsuleGeometry(0.011, 0.24, 4, 10);
+  hlDrlGeo.rotateZ(Math.PI / 2);
+  const hlSideGeo = new THREE.CapsuleGeometry(0.010, 0.16, 4, 10);
+  hlSideGeo.rotateX(Math.PI / 2);
+  const hlAmberGeo = new THREE.SphereGeometry(0.018, 8, 6);
+  hlAmberGeo.scale(0.85, 0.55, 1.45);
   for (const side of [-1, 1]) {
     const hlGroup = new THREE.Group();
     hlGroup.position.set(side * (hlStation.hw * 0.70), hlY, hlZ);
@@ -1382,23 +1384,24 @@ export function buildSportsCar(carDef, paintDef) {
     hlGroup.rotation.y = side * -0.34;
     hlGroup.rotation.x = -0.36;
 
-    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.044, 0.26), sharedGlossBlackMat);
+    const bezel = new THREE.Mesh(hlBezelGeo, sharedGlossBlackMat);
     hlGroup.add(bezel);
 
-    // Crisp glowing curved DRL blade hugging the outer/lower headlight edge
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.022, 0.042), sharedHeadMat);
-    drl.position.set(0, 0.020, -0.095);
-    const drlSide = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.22), sharedHeadMat);
-    drlSide.position.set(side * 0.145, 0.020, 0.005);
-    const amber = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.020, 0.055), sharedAmberMat);
-    amber.position.set(side * 0.145, 0.020, 0.085);
+    // Swept smooth LED DRL signature tube
+    const drl = new THREE.Mesh(hlDrlGeo, sharedHeadMat);
+    drl.position.set(0, 0.020, -0.088);
+    drl.rotation.y = side * 0.16;
+    const drlSide = new THREE.Mesh(hlSideGeo, sharedHeadMat);
+    drlSide.position.set(side * 0.128, 0.020, 0.004);
+    const amber = new THREE.Mesh(hlAmberGeo, sharedAmberMat);
+    amber.position.set(side * 0.132, 0.020, 0.072);
     hlGroup.add(drl, drlSide, amber);
 
     // Twin crystal projector lenses nestled cleanly inside the dark bezel
-    for (const px of [-0.075, 0.055]) {
-      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), sharedProjectorMat);
+    for (const px of [-0.068, 0.052]) {
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 8), sharedProjectorMat);
       lens.scale.set(1.0, 0.65, 1.0);
-      lens.position.set(px, 0.022, -0.02);
+      lens.position.set(px, 0.022, -0.018);
       hlGroup.add(lens);
     }
     chassis.add(hlGroup);
@@ -1407,59 +1410,66 @@ export function buildSportsCar(carDef, paintDef) {
       map: sharedWhiteGlowTex,
       color: 0xeef6ff,
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.36,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     }));
     glow.position.set(side * (hlStation.hw * 0.72), hlY + 0.02, hlZ - 0.16);
-    glow.scale.set(0.76, 0.42, 1);
+    glow.scale.set(0.72, 0.38, 1);
     chassis.add(glow);
   }
 
-  // 9) Smoked wrap-around optical taillight housing + full-width laser strip + 3D beveled OLED blades + F1 rain light
+  // 9) Smoked wrap-around sculpted taillight housing + smooth full-width capsule LED bar + sleek oval/curved OLED signatures
   const tailMat = new THREE.MeshStandardMaterial({
     color: 0xff1830,
     emissive: 0xff1026,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.0,
     roughness: 0.12
   });
   const brakeGlowSprites = [];
-  const opticalStrip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.84, 0.125, 0.085), sharedSmokedGlassMat);
-  opticalStrip.position.set(0, 0.565, halfL - 0.035);
+  const opticalStripGeo = new THREE.CapsuleGeometry(0.062, W * 0.72, 6, 14);
+  opticalStripGeo.rotateZ(Math.PI / 2);
+  opticalStripGeo.scale(1.0, 0.92, 0.68);
+  const opticalStrip = new THREE.Mesh(opticalStripGeo, sharedSmokedGlassMat);
+  opticalStrip.position.set(0, 0.565, halfL - 0.032);
   chassis.add(opticalStrip);
 
-  const laserBar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.79, 0.020, 0.055), tailMat);
-  laserBar.position.set(0, 0.568, halfL - 0.008);
+  const laserBarGeo = new THREE.CapsuleGeometry(0.012, W * 0.74, 4, 12);
+  laserBarGeo.rotateZ(Math.PI / 2);
+  const laserBar = new THREE.Mesh(laserBarGeo, tailMat);
+  laserBar.position.set(0, 0.568, halfL - 0.002);
   chassis.add(laserBar);
 
   // Center triangular F1 rain/brake LED inside diffuser
   const f1Shape = new THREE.Shape();
-  f1Shape.moveTo(-0.075, 0.045);
-  f1Shape.lineTo(0.075, 0.045);
-  f1Shape.lineTo(0, -0.055);
+  f1Shape.moveTo(-0.072, 0.042);
+  f1Shape.lineTo(0.072, 0.042);
+  f1Shape.lineTo(0, -0.052);
   f1Shape.closePath();
-  const f1Brake = new THREE.Mesh(new THREE.ExtrudeGeometry(f1Shape, { depth: 0.04, bevelEnabled: false }), tailMat);
+  const f1Brake = new THREE.Mesh(new THREE.ExtrudeGeometry(f1Shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1 }), tailMat);
   f1Brake.position.set(0, 0.25, halfL - 0.02);
   chassis.add(f1Brake);
 
+  const tailArcGeo = new THREE.TorusGeometry(0.062, 0.014, 8, 16, Math.PI * 1.15);
   for (const side of [-1, 1]) {
-    // 3 sculpted angled 3D OLED taillight blades per corner
-    for (let seg = 0; seg < 3; seg++) {
-      const segBlade = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.072, 0.055), tailMat);
-      segBlade.position.set(side * (halfW * 0.48 + seg * 0.105), 0.565, halfL - 0.005 - seg * 0.008);
-      segBlade.rotation.z = side * -0.18;
-      chassis.add(segBlade);
+    // Twin sculpted rounded LED light signatures per corner (zero rectangular cubes!)
+    for (let seg = 0; seg < 2; seg++) {
+      const arc = new THREE.Mesh(tailArcGeo, tailMat);
+      arc.position.set(side * (halfW * 0.52 + seg * 0.145), 0.562, halfL + 0.004 - seg * 0.006);
+      arc.rotation.z = side * -0.58;
+      arc.scale.set(1.18, 0.72, 1.0);
+      chassis.add(arc);
     }
 
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
       map: sharedRedGlowTex,
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.34,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     }));
     sprite.position.set(side * (halfW * 0.58), 0.565, halfL + 0.12);
-    sprite.scale.set(0.84, 0.48, 1);
+    sprite.scale.set(0.80, 0.42, 1);
     chassis.add(sprite);
     brakeGlowSprites.push(sprite);
   }

@@ -87,12 +87,12 @@ export function createArchitectureKit() {
   // Build 6 cohesive PBR facade materials
   const facadeMats = [];
   const matSpecs = [
-    { env: 2.55, norm: 0.96 }, // 0: Sapphire low-E curtain-wall glass
-    { env: 1.65, norm: 1.22 }, // 1: Warm limestone & bronze glazing (dielectric stone!)
-    { env: 2.65, norm: 0.95 }, // 2: Obsidian steel & smoked glass
-    { env: 2.45, norm: 1.00 }, // 3: Silver-teal sea glass high-rise
-    { env: 1.60, norm: 1.24 }, // 4: Modern white precast residential (dielectric concrete!)
-    { env: 1.55, norm: 1.28 }  // 5: Warm muted terracotta brick apartment (dielectric masonry!)
+    { env: 1.15, norm: 0.28 }, // 0: Sapphire low-E curtain-wall glass
+    { env: 0.90, norm: 0.36 }, // 1: Warm limestone & bronze glazing (dielectric stone!)
+    { env: 1.20, norm: 0.26 }, // 2: Obsidian steel & smoked glass
+    { env: 1.12, norm: 0.28 }, // 3: Silver-teal sea glass high-rise
+    { env: 0.85, norm: 0.34 }, // 4: Modern white precast residential (dielectric concrete!)
+    { env: 0.82, norm: 0.38 }  // 5: Warm muted terracotta brick apartment (dielectric masonry!)
   ];
   for (let i = 0; i < 6; i++) {
     const maps = createBuildingMaterialMaps(i);
@@ -101,13 +101,13 @@ export function createArchitectureKit() {
       map: maps.colorMap,
       emissive: 0xffffff,
       emissiveMap: maps.emissiveMap,
-      emissiveIntensity: 0.92,
+      emissiveIntensity: 0.46,
       roughnessMap: maps.roughMap,
       metalnessMap: maps.metalMap,
       normalMap: maps.normalMap,
       normalScale: new THREE.Vector2(sp.norm, sp.norm),
       aoMap: maps.aoMap,
-      aoMapIntensity: 0.72,
+      aoMapIntensity: 0.65,
       roughness: 1.0,
       metalness: 1.0,
       envMapIntensity: sp.env
@@ -132,48 +132,48 @@ export function createArchitectureKit() {
 
   const pbr = getPBRKit();
   const trimDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x242c38, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.35, 0.35),
-    roughnessMap: pbr.brushedRoughMap, metalness: 0.88, roughness: 1.0, envMapIntensity: 1.9
+    color: 0x242c38, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.16, 0.16),
+    roughnessMap: pbr.brushedRoughMap, metalness: 0.72, roughness: 0.45, envMapIntensity: 1.15
   });
   const trimLightMat = new THREE.MeshStandardMaterial({
-    color: 0xc8cfd8, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.55, 0.55),
-    roughnessMap: pbr.concreteRoughMap, metalness: 0.0, roughness: 1.0, envMapIntensity: 0.85
+    color: 0xc0c8d2, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.24, 0.24),
+    roughnessMap: pbr.concreteRoughMap, metalness: 0.05, roughness: 0.88, envMapIntensity: 0.75
   });
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0xd8e1ec, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.30, 0.30),
-    roughnessMap: pbr.brushedRoughMap, metalness: 0.96, roughness: 0.90, envMapIntensity: 2.25
+    color: 0xbac4d0, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.16, 0.16),
+    roughnessMap: pbr.brushedRoughMap, metalness: 0.82, roughness: 0.35, envMapIntensity: 1.25
   });
   const roofDeckMat = new THREE.MeshStandardMaterial({
-    color: 0x2d333d, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.78, 0.78),
-    roughnessMap: pbr.concreteRoughMap, metalness: 0.0, roughness: 1.0, envMapIntensity: 0.75
+    color: 0x282e38, normalMap: pbr.concreteNormalMap, normalScale: new THREE.Vector2(0.22, 0.22),
+    roughnessMap: pbr.concreteRoughMap, metalness: 0.0, roughness: 0.94, envMapIntensity: 0.65
   });
   const hvacMat = new THREE.MeshStandardMaterial({
-    color: 0x626c7a, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.55, 0.55),
-    metalness: 0.72, roughness: 0.44, envMapIntensity: 1.55
+    color: 0x626c7a, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.26, 0.26),
+    metalness: 0.62, roughness: 0.48, envMapIntensity: 1.0
   });
   const awningMat = new THREE.MeshStandardMaterial({
-    color: 0x1a222e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.25, 0.25),
-    metalness: 0.88, roughness: 0.26, envMapIntensity: 1.9
+    color: 0x1a222e, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.14, 0.14),
+    metalness: 0.72, roughness: 0.38, envMapIntensity: 1.1
   });
   const balconyGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0x3b586e,
-    metalness: 0.86,
-    roughness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    metalness: 0.65,
+    roughness: 0.14,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
     transparent: true,
-    opacity: 0.62,
-    envMapIntensity: 2.55
+    opacity: 0.58,
+    envMapIntensity: 1.15
   });
   const lobbyGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x152230,
-    emissive: 0xffd280,
-    emissiveIntensity: 0.62,
-    metalness: 0.86,
-    roughness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    envMapIntensity: 2.45
+    color: 0x162230,
+    emissive: 0x2a1e12,
+    emissiveIntensity: 0.20,
+    metalness: 0.55,
+    roughness: 0.16,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.10
   });
   const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b5c });
   const skyBandCyan = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.78 });

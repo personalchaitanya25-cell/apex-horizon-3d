@@ -430,38 +430,44 @@ function ensureCache() {
       rotorHeavy:   new THREE.CylinderGeometry(0.22, 0.22, 0.16, 12).rotateZ(Math.PI / 2),
 
       hubCap:       new THREE.CylinderGeometry(0.055, 0.055, 0.20, 10).rotateZ(Math.PI / 2),
-      tailBox:      new THREE.BoxGeometry(0.36, 0.085, 0.06),
-      headBox:      new THREE.BoxGeometry(0.34, 0.080, 0.06),
-      drlStrip:     new THREE.BoxGeometry(0.32, 0.022, 0.068),
+      tailBox:      new THREE.CapsuleGeometry(0.034, 0.29, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.85, 0.55),
+      tailGlowBar:  new THREE.CapsuleGeometry(0.020, 0.26, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.78, 0.52),
+      headBox:      new THREE.CapsuleGeometry(0.044, 0.26, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.82, 0.52),
+      headLens:     new THREE.SphereGeometry(0.030, 8, 6).scale(1.05, 0.92, 0.55),
+      drlStrip:     new THREE.CapsuleGeometry(0.011, 0.25, 4, 8).rotateZ(Math.PI / 2).scale(1, 0.9, 0.55),
       plateBox:     new THREE.BoxGeometry(0.44, 0.12, 0.03),
       mirrorPod:    mirrorPodGeo,
       mirrorStalk:  new THREE.BoxGeometry(0.14, 0.028, 0.04),
       cone:         new THREE.ConeGeometry(0.18, 0.62, 10),
-      shadowPlane:  new THREE.PlaneGeometry(1, 1)
+      shadowPlane:  new THREE.PlaneGeometry(1, 1),
+      centerTailSports: new THREE.CapsuleGeometry(0.013, 1.24, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.8, 0.48),
+      centerTailSedan:  new THREE.CapsuleGeometry(0.012, 1.12, 4, 10).rotateZ(Math.PI / 2).scale(1, 0.8, 0.48),
+      motoTail:     new THREE.CapsuleGeometry(0.022, 0.15, 4, 8).rotateZ(Math.PI / 2).scale(1, 0.82, 0.55),
+      markerBulb:   new THREE.CapsuleGeometry(0.022, 0.09, 4, 6).rotateZ(Math.PI / 2)
     },
     mat: {
-      tire:       new THREE.MeshStandardMaterial({ color: 0x161920, normalMap: pbr.tireNormalMap, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.88, metalness: 0.02 }),
-      rim:        new THREE.MeshStandardMaterial({ color: 0xe2eaf2, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: pbr.brushedRoughMap, metalness: 0.96, roughness: 0.72, envMapIntensity: 2.25 }),
-      barrel:     new THREE.MeshStandardMaterial({ color: 0x202630, metalness: 0.82, roughness: 0.30, envMapIntensity: 1.4 }),
-      rotor:      new THREE.MeshStandardMaterial({ color: 0x86909c, metalness: 0.92, roughness: 0.24, envMapIntensity: 1.55 }),
-      caliper:    new THREE.MeshStandardMaterial({ color: 0xc8262e, metalness: 0.45, roughness: 0.24 }),
-      glass:      new THREE.MeshPhysicalMaterial({ color: 0x101b26, metalness: 0.86, roughness: 0.03, clearcoat: 1.0, clearcoatRoughness: 0.015, reflectivity: 1.0, envMapIntensity: 2.95 }),
+      tire:       new THREE.MeshStandardMaterial({ color: 0x161920, normalMap: pbr.tireNormalMap, normalScale: new THREE.Vector2(0.36, 0.36), roughness: 0.88, metalness: 0.02 }),
+      rim:        new THREE.MeshStandardMaterial({ color: 0xd8e0ea, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.12, 0.12), roughnessMap: pbr.brushedRoughMap, metalness: 0.88, roughness: 0.32, envMapIntensity: 1.25 }),
+      barrel:     new THREE.MeshStandardMaterial({ color: 0x202630, metalness: 0.78, roughness: 0.34, envMapIntensity: 1.0 }),
+      rotor:      new THREE.MeshStandardMaterial({ color: 0x86909c, metalness: 0.85, roughness: 0.28, envMapIntensity: 1.1 }),
+      caliper:    new THREE.MeshStandardMaterial({ color: 0xc8262e, metalness: 0.42, roughness: 0.26 }),
+      glass:      new THREE.MeshPhysicalMaterial({ color: 0x101b26, metalness: 0.62, roughness: 0.09, clearcoat: 1.0, clearcoatRoughness: 0.04, reflectivity: 0.9, envMapIntensity: 1.38 }),
       wellMat:    new THREE.MeshStandardMaterial({ color: 0x0c0e12, roughness: 0.96, side: THREE.DoubleSide }),
-      tail:       new THREE.MeshStandardMaterial({ color: 0xff2030, emissive: 0xff1428, emissiveIntensity: 1.8, roughness: 0.14 }),
-      head:       new THREE.MeshBasicMaterial({ color: 0xfff9e4 }),
+      tail:       new THREE.MeshStandardMaterial({ color: 0xff2030, emissive: 0xff1428, emissiveIntensity: 1.25, roughness: 0.18 }),
+      head:       new THREE.MeshBasicMaterial({ color: 0xfff9e8 }),
       amber:      new THREE.MeshBasicMaterial({ color: 0xf7ae12 }),
-      plate:      new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.4 }),
-      darkFrame:  new THREE.MeshStandardMaterial({ color: 0x171b22, roughness: 0.76, metalness: 0.14 }),
-      chromeRail: new THREE.MeshStandardMaterial({ color: 0xe2eaf2, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.22, 0.22), metalness: 0.97, roughness: 0.12, envMapIntensity: 2.2 }),
-      truckCab:   new THREE.MeshPhysicalMaterial({ color: 0x2b4566, normalMap: pbr.carPanelNormalMap, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: pbr.carFlakeRoughMap, metalness: 0.72, roughness: 0.98, clearcoat: 0.95, clearcoatRoughness: 0.03, clearcoatNormalMap: pbr.clearcoatNormalMap, clearcoatNormalScale: new THREE.Vector2(0.07, 0.07), envMapIntensity: 2.25 }),
-      busPod:     new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.42, metalness: 0.15 }),
-      busStripe:  new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.34, metalness: 0.12 }),
+      plate:      new THREE.MeshStandardMaterial({ color: 0xe6edf5, roughness: 0.42 }),
+      darkFrame:  new THREE.MeshStandardMaterial({ color: 0x171b22, roughness: 0.78, metalness: 0.12 }),
+      chromeRail: new THREE.MeshStandardMaterial({ color: 0xd8e0ea, normalMap: pbr.brushedNormalMap, normalScale: new THREE.Vector2(0.12, 0.12), metalness: 0.90, roughness: 0.20, envMapIntensity: 1.3 }),
+      truckCab:   new THREE.MeshPhysicalMaterial({ color: 0x2b4566, metalness: 0.50, roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.06, envMapIntensity: 1.28 }),
+      busPod:     new THREE.MeshStandardMaterial({ color: 0xe6ebf0, roughness: 0.42, metalness: 0.14 }),
+      busStripe:  new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.36, metalness: 0.10 }),
       orange:     new THREE.MeshStandardMaterial({ color: 0xff621a, roughness: 0.45 }),
       white:      new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.35 }),
       shadow:     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.64, depthWrite: false }),
       shadowCore: new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.84, depthWrite: false }),
-      redSprite:  new THREE.SpriteMaterial({ map: redGlowTex, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false }),
-      whiteSprite:new THREE.SpriteMaterial({ map: whiteGlowTex, transparent: true, opacity: 0.40, blending: THREE.AdditiveBlending, depthWrite: false }),
+      redSprite:  new THREE.SpriteMaterial({ map: redGlowTex, transparent: true, opacity: 0.19, blending: THREE.AdditiveBlending, depthWrite: false }),
+      whiteSprite:new THREE.SpriteMaterial({ map: whiteGlowTex, transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, depthWrite: false }),
       amberGlowTex
     },
     sedanMats: [
@@ -480,24 +486,19 @@ function ensureCache() {
     ].map(
       (color) => new THREE.MeshPhysicalMaterial({
         color,
-        normalMap: pbr.carPanelNormalMap,
-        normalScale: new THREE.Vector2(0.22, 0.22),
-        roughnessMap: pbr.carFlakeRoughMap,
-        metalness: color === 0xe8edf3 ? 0.50 : 0.76,
-        roughness: 0.92,
+        metalness: color === 0xe8edf3 ? 0.35 : 0.56,
+        roughness: 0.19,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.028,
-        clearcoatNormalMap: pbr.clearcoatNormalMap,
-        clearcoatNormalScale: new THREE.Vector2(0.07, 0.07),
-        reflectivity: 1.0,
-        envMapIntensity: 2.50
+        clearcoatRoughness: 0.055,
+        reflectivity: 0.9,
+        envMapIntensity: 1.35
       })
     ),
     truckMats: [0xedf1f5, 0xd4dde6, 0xe8bc3a, 0x3b658f, 0xd46224].map(
-      (color) => new THREE.MeshStandardMaterial({ color, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.55, 0.55), metalness: 0.42, roughness: 0.42, envMapIntensity: 1.45 })
+      (color) => new THREE.MeshStandardMaterial({ color, normalMap: pbr.corrugatedNormalMap, normalScale: new THREE.Vector2(0.28, 0.28), metalness: 0.36, roughness: 0.48, envMapIntensity: 1.0 })
     ),
     busMats: [0x1a5fa6, 0xe4b21c, 0xb82e29, 0x1e7d62, 0xe8edf3].map(
-      (color) => new THREE.MeshPhysicalMaterial({ color, normalMap: pbr.carPanelNormalMap, normalScale: new THREE.Vector2(0.20, 0.20), roughnessMap: pbr.carFlakeRoughMap, metalness: 0.58, roughness: 0.98, clearcoat: 0.95, clearcoatRoughness: 0.032, clearcoatNormalMap: pbr.clearcoatNormalMap, clearcoatNormalScale: new THREE.Vector2(0.06, 0.06), envMapIntensity: 2.15 })
+      (color) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.42, roughness: 0.24, clearcoat: 0.85, clearcoatRoughness: 0.065, envMapIntensity: 1.25 })
     )
   };
   return cache;
@@ -571,30 +572,37 @@ function addTeardropMirrors(group, w, y, z, bodyMat) {
 function addTrafficLights(group, w, halfL, yRear, yFront, showPlate = true, angleFront = false) {
   const c = ensureCache();
   for (const side of [-1, 1]) {
-    const tl = new THREE.Mesh(c.geo.tailBox, c.mat.tail);
-    tl.position.set(side * (w * 0.34), yRear, halfL + 0.01);
-    group.add(tl);
+    const tlFrame = new THREE.Mesh(c.geo.tailBox, c.mat.darkFrame);
+    tlFrame.position.set(side * (w * 0.34), yRear, halfL + 0.004);
+    const tl = new THREE.Mesh(c.geo.tailGlowBar, c.mat.tail);
+    tl.position.set(side * (w * 0.34), yRear, halfL + 0.018);
+    group.add(tlFrame, tl);
 
-    const hl = new THREE.Mesh(c.geo.headBox, c.mat.darkFrame);
-    hl.position.set(side * (w * 0.34), yFront, -halfL - 0.005);
+    const hl = new THREE.Group();
+    hl.position.set(side * (w * 0.34), yFront, -halfL - 0.006);
+    const hlHousing = new THREE.Mesh(c.geo.headBox, c.mat.darkFrame);
+    const lensOut = new THREE.Mesh(c.geo.headLens, c.mat.head);
+    lensOut.position.set(side * 0.068, 0.004, -0.020);
+    const lensIn = new THREE.Mesh(c.geo.headLens, c.mat.head);
+    lensIn.scale.setScalar(0.84);
+    lensIn.position.set(side * -0.052, 0.004, -0.020);
     const drl = new THREE.Mesh(c.geo.drlStrip, c.mat.head);
-    drl.position.set(side * (w * 0.34), yFront, -halfL - 0.016);
+    drl.position.set(0, -0.024, -0.022);
+    hl.add(hlHousing, lensOut, lensIn, drl);
     if (angleFront) {
-      hl.rotation.y = side * -0.22;
-      drl.rotation.y = side * -0.22;
-      hl.rotation.x = -0.22;
-      drl.rotation.x = -0.22;
+      hl.rotation.y = side * -0.20;
+      hl.rotation.x = -0.18;
     }
-    group.add(hl, drl);
+    group.add(hl);
 
     const rg = new THREE.Sprite(c.mat.redSprite);
-    rg.position.set(side * (w * 0.34), yRear, halfL + 0.14);
-    rg.scale.set(0.76, 0.48, 1);
+    rg.position.set(side * (w * 0.34), yRear, halfL + 0.12);
+    rg.scale.set(0.56, 0.30, 1);
     group.add(rg);
 
     const wg = new THREE.Sprite(c.mat.whiteSprite);
-    wg.position.set(side * (w * 0.34), yFront, -halfL - 0.14);
-    wg.scale.set(0.84, 0.54, 1);
+    wg.position.set(side * (w * 0.34), yFront, -halfL - 0.12);
+    wg.scale.set(0.60, 0.34, 1);
     group.add(wg);
   }
   if (showPlate) {
@@ -700,17 +708,17 @@ function addPassengerCarShell(group, wheels, type, spec, bodyGeo, canopyGeo, roo
       py.position.set(sx, 0.85, L * 0.41);
       group.add(py);
     }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.026, 0.05), c.mat.tail);
-    bar.position.set(0, 0.56, L * 0.5 + 0.015);
+    const bar = new THREE.Mesh(c.geo.centerTailSports, c.mat.tail);
+    bar.position.set(0, 0.56, L * 0.5 + 0.016);
     group.add(splitter, wing, bar);
   } else {
-    // Sedan trunk lip spoiler + shark-fin + sleek tail accent bar
+    // Sedan trunk lip spoiler + shark-fin + sleek rounded tail accent bar
     const lip = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.045, 0.14), bodyMat);
     lip.position.set(0, 0.82, L * 0.44);
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.07, 0.15), c.mat.darkFrame);
     fin.position.set(0, H + 0.025, 0.46);
-    const tBar = new THREE.Mesh(new THREE.BoxGeometry(W * 0.66, 0.024, 0.05), c.mat.tail);
-    tBar.position.set(0, 0.62, L * 0.5 + 0.015);
+    const tBar = new THREE.Mesh(c.geo.centerTailSedan, c.mat.tail);
+    tBar.position.set(0, 0.62, L * 0.5 + 0.016);
     group.add(lip, fin, tBar);
   }
 
@@ -789,7 +797,7 @@ export function buildTrafficVehicle(type = 'sedan') {
     group.add(windshield, cabSideGlass, grille);
 
     for (const mx of [-0.65, 0, 0.65]) {
-      const mk = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.07), c.mat.amber);
+      const mk = new THREE.Mesh(c.geo.markerBulb, c.mat.amber);
       mk.position.set(mx, 2.26, -3.56);
       group.add(mk);
     }
@@ -928,39 +936,57 @@ export function buildTrafficVehicle(type = 'sedan') {
     bar.position.set(0, 0.96, -0.50);
     const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.74, 10).rotateX(Math.PI / 2), c.mat.chromeRail);
     exhaust.position.set(0.20, 0.42, 0.46);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), c.mat.head);
-    hl.scale.set(1.2, 0.68, 0.6);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), c.mat.head);
+    hl.scale.set(1.22, 0.68, 0.56);
     hl.position.set(0, 0.84, -0.88);
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.06, 0.06), c.mat.tail);
+    const tl = new THREE.Mesh(c.geo.motoTail, c.mat.tail);
     tl.position.set(0, 0.88, 0.92);
     group.add(engine, tank, fairing, screen, seat, tail, fork, forkL, bar, exhaust, hl, tl);
 
-    // Rounded helmeted motorcycle rider leaning forward naturally
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.54, 10), jacketMat);
-    torso.scale.set(1.12, 1.0, 0.72);
+    // Sculpted helmeted motorcycle rider leaning forward with natural elbows & bent knees
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.148, 0.54, 12), jacketMat);
+    torso.scale.set(1.16, 1.0, 0.72);
     torso.position.set(0, 1.12, 0.12);
-    torso.rotation.x = -0.44;
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), helmetMat);
+    torso.rotation.x = -0.46;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.10, 8), c.mat.darkFrame);
+    neck.position.set(0, 1.35, -0.02);
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), helmetMat);
+    helmet.scale.set(0.96, 1.02, 1.12);
     helmet.position.set(0, 1.48, -0.06);
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8, -0.7, 1.4, 1.0, 0.8), c.mat.glass);
-    visor.position.set(0, 1.47, -0.10);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.148, 12, 8, -0.78, 1.56, 1.0, 0.72), c.mat.glass);
+    visor.position.set(0, 1.47, -0.09);
+    const shGeo = new THREE.SphereGeometry(0.078, 10, 8);
+    const gloveGeo = new THREE.SphereGeometry(0.044, 8, 6);
     for (const sx of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.44, 8), jacketMat);
-      arm.position.set(sx * 0.24, 1.06, -0.22);
-      arm.rotation.x = 0.88;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.48, 8), pantsMat);
-      leg.position.set(sx * 0.19, 0.64, 0.14);
-      leg.rotation.x = 0.22;
-      group.add(arm, leg);
+      const sh = new THREE.Mesh(shGeo, jacketMat);
+      sh.position.set(sx * 0.21, 1.29, 0.01);
+      const uArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.30, 8), jacketMat);
+      uArm.position.set(sx * 0.24, 1.16, -0.10);
+      uArm.rotation.set(0.76, 0, sx * 0.12);
+      const fArm = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.036, 0.28, 8), jacketMat);
+      fArm.position.set(sx * 0.27, 1.02, -0.34);
+      fArm.rotation.set(1.18, 0, sx * -0.14);
+      const glove = new THREE.Mesh(gloveGeo, c.mat.darkFrame);
+      glove.position.set(sx * 0.29, 0.96, -0.49);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.36, 8), pantsMat);
+      thigh.position.set(sx * 0.19, 0.74, 0.08);
+      thigh.rotation.x = 0.85;
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.34, 8), pantsMat);
+      shin.position.set(sx * 0.19, 0.50, 0.12);
+      shin.rotation.x = -0.38;
+      const boot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 6), c.mat.darkFrame);
+      boot.scale.set(0.9, 0.65, 1.65);
+      boot.position.set(sx * 0.19, 0.36, 0.20);
+      group.add(sh, uArm, fArm, glove, thigh, shin, boot);
     }
-    group.add(torso, helmet, visor);
+    group.add(torso, neck, helmet, visor);
 
     const rg = new THREE.Sprite(c.mat.redSprite);
     rg.position.set(0, 0.88, 0.98);
-    rg.scale.set(0.55, 0.42, 1);
+    rg.scale.set(0.42, 0.26, 1);
     const wg = new THREE.Sprite(c.mat.whiteSprite);
     wg.position.set(0, 0.84, -0.96);
-    wg.scale.set(0.68, 0.46, 1);
+    wg.scale.set(0.50, 0.32, 1);
     group.add(rg, wg);
 
     addShadow(group, 0.95, 2.0);

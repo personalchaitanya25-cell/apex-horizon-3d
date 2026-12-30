@@ -52,16 +52,16 @@ export class HighwayWorld {
     this.terrainTex.repeat.set(14, 4);
     this.lampGlowTex = createGlowTexture('rgba(255,220,152,0.95)', 'rgba(255,155,60,0)');
 
-    // Realistic dark PBR asphalt with subtle Sobel normalMap + organic tire-track roughnessMap
+    // Smooth dark velvety PBR asphalt
     this.roadMat = new THREE.MeshStandardMaterial({
       map: this.roadTexturesOneWay.colorMap,
       roughnessMap: this.roadTexturesOneWay.roughMap,
       normalMap: this.roadTexturesOneWay.normalMap,
-      normalScale: new THREE.Vector2(0.82, 0.82),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughness: 1.0,
-      metalness: 0.04,
-      envMapIntensity: 0.95,
-      color: 0xe6eaf2
+      metalness: 0.02,
+      envMapIntensity: 0.42,
+      color: 0xd8dde8
     });
     this.roadMat.map.repeat.set(1, 3);
     this.roadMat.roughnessMap.repeat.set(1, 3);
@@ -71,7 +71,7 @@ export class HighwayWorld {
     this._wetScrollZ = 0;
     enhanceWetRoadMaterial(this.roadMat, {
       wetMap: this.roadTexturesOneWay.wetMap,
-      wetStrength: 0.86,
+      wetStrength: 0.45,
       isSunset: true,
       lampSpacing: 30.0,
       hasSideBuildings: true
@@ -83,60 +83,60 @@ export class HighwayWorld {
     this.barrierMat = new THREE.MeshStandardMaterial({
       map: this.barrierTex,
       normalMap: pbr.concreteNormalMap,
-      normalScale: new THREE.Vector2(0.82, 0.82),
+      normalScale: new THREE.Vector2(0.28, 0.28),
       roughnessMap: pbr.concreteRoughMap,
       roughness: 1.0,
       metalness: 0.0,
-      color: 0xf0f3f7
+      color: 0xe6eaf0
     });
 
     this.groundMat = new THREE.MeshStandardMaterial({
       map: this.terrainTex,
       normalMap: terrainNoiseMaps.normalMap,
-      normalScale: new THREE.Vector2(0.62, 0.62),
+      normalScale: new THREE.Vector2(0.24, 0.24),
       color: 0xaab8a6,
-      roughness: 0.92,
-      metalness: 0.02
+      roughness: 0.94,
+      metalness: 0.0
     });
 
     this.poleMat = new THREE.MeshStandardMaterial({
       color: 0x3b4454,
       normalMap: pbr.brushedNormalMap,
-      normalScale: new THREE.Vector2(0.28, 0.28),
+      normalScale: new THREE.Vector2(0.14, 0.14),
       roughnessMap: pbr.brushedRoughMap,
-      roughness: 0.34,
-      metalness: 0.88,
-      envMapIntensity: 1.5
+      roughness: 0.38,
+      metalness: 0.78,
+      envMapIntensity: 1.05
     });
 
     this.trunkMat = new THREE.MeshStandardMaterial({
       color: 0x6b4b30,
       normalMap: pbr.barkNormalMap,
-      normalScale: new THREE.Vector2(0.65, 0.65),
+      normalScale: new THREE.Vector2(0.32, 0.32),
       roughness: 0.92
     });
-    this.foliageMat = new THREE.MeshStandardMaterial({ color: 0x2b6e44, roughness: 0.76 });
-    this.foliageAltMat = new THREE.MeshStandardMaterial({ color: 0x38824e, roughness: 0.78 });
+    this.foliageMat = new THREE.MeshStandardMaterial({ color: 0x2b6e44, roughness: 0.78 });
+    this.foliageAltMat = new THREE.MeshStandardMaterial({ color: 0x38824e, roughness: 0.80 });
     this.rockMat = new THREE.MeshStandardMaterial({
       color: 0x4b4254,
       normalMap: pbr.rockNormalMap,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.35, 0.35),
       roughness: 0.94,
-      metalness: 0.04
+      metalness: 0.02
     });
     this.rockFarMat = new THREE.MeshStandardMaterial({
       color: 0x695060,
       normalMap: pbr.rockNormalMap,
-      normalScale: new THREE.Vector2(0.45, 0.45),
+      normalScale: new THREE.Vector2(0.20, 0.20),
       roughness: 0.98,
-      metalness: 0.02
+      metalness: 0.0
     });
-    this.skylineSilMat = new THREE.MeshStandardMaterial({ color: 0x2c2b40, roughness: 0.85, metalness: 0.25 });
+    this.skylineSilMat = new THREE.MeshStandardMaterial({ color: 0x2c2b40, roughness: 0.88, metalness: 0.15 });
     this.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe8ba });
     this.sharedLampHaloMat = new THREE.SpriteMaterial({
       map: this.lampGlowTex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
@@ -628,11 +628,11 @@ export class HighwayWorld {
   setQuality(quality = 'medium') {
     this.quality = quality;
     const isPotato = quality === 'potato';
-    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.82, isPotato ? 0.0 : 0.82);
-    this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.82, isPotato ? 0.0 : 0.82);
-    this.groundMat.normalScale.set(isPotato ? 0.0 : 0.62, isPotato ? 0.0 : 0.62);
-    this.rockMat.normalScale.set(isPotato ? 0.0 : 0.75, isPotato ? 0.0 : 0.75);
-    this.poleMat.normalScale.set(isPotato ? 0.0 : 0.28, isPotato ? 0.0 : 0.28);
+    this.roadMat.normalScale.set(isPotato ? 0.0 : 0.22, isPotato ? 0.0 : 0.22);
+    this.barrierMat.normalScale.set(isPotato ? 0.0 : 0.28, isPotato ? 0.0 : 0.28);
+    this.groundMat.normalScale.set(isPotato ? 0.0 : 0.24, isPotato ? 0.0 : 0.24);
+    this.rockMat.normalScale.set(isPotato ? 0.0 : 0.35, isPotato ? 0.0 : 0.35);
+    this.poleMat.normalScale.set(isPotato ? 0.0 : 0.14, isPotato ? 0.0 : 0.14);
     syncWetRoadUniforms(this.roadMat, ENVIRONMENTS[this.envId] || ENVIRONMENTS.sunset, quality);
     this.propKit.setQuality(quality);
     this._updateChunkLOD();
@@ -665,12 +665,11 @@ export class HighwayWorld {
     const isDesert = cfg.id === 'desert';
     const isSnow = cfg.id === 'snow';
 
-    // Update GLSL sky dome uniforms + equirectangular PMREM reflection map (skipped on Potato!)
+    // Update GLSL sky dome uniforms + balanced linear HDR PMREM reflection map (skipped on Potato!)
     syncSkyUniforms(this.skyMat, cfg);
     syncWetRoadUniforms(this.roadMat, cfg, this.quality);
     if (this.quality !== 'potato') {
       const skyTex = createSkyTexture(cfg);
-      // Build a true linear HDR environment scene so PMREM captures real >1.0 solar & cloud highlights
       const envScene = new THREE.Scene();
       const envSphere = new THREE.Mesh(
         new THREE.SphereGeometry(50, 32, 20),
@@ -678,24 +677,24 @@ export class HighwayWorld {
       );
       envScene.add(envSphere);
 
-      // Real HDR solar radiance disc aligned directly to environment sun position
+      // Balanced HDR solar radiance disc (silky glossy hood reflections without white blown-out jaggies!)
       const sunVec = new THREE.Vector3(...(cfg.sunPos || [56, 26, -240])).normalize();
-      const sunCol = new THREE.Color(isSunset ? '#ffd8a0' : '#fff7e0');
-      const sunGain = isSunset ? 8.5 : 11.0;
+      const sunCol = new THREE.Color(isSunset ? '#ffd69e' : '#fff7e0');
+      const sunGain = isSunset ? 3.4 : 4.2;
       const sunDisc = new THREE.Mesh(
-        new THREE.SphereGeometry(5.2, 16, 12),
+        new THREE.SphereGeometry(5.5, 16, 12),
         new THREE.MeshBasicMaterial({ color: sunCol.clone().multiplyScalar(sunGain), toneMapped: false })
       );
       sunDisc.position.copy(sunVec).multiplyScalar(42);
       envScene.add(sunDisc);
 
-      // Soft bright HDR solar aureole ring for smooth rolling clearcoat highlights across curved hoods
+      // Soft solar aureole for wide rolling clearcoat highlights
       const sunHalo = new THREE.Mesh(
-        new THREE.SphereGeometry(12.5, 16, 12),
+        new THREE.SphereGeometry(14.0, 16, 12),
         new THREE.MeshBasicMaterial({
-          color: sunCol.clone().multiplyScalar(isSunset ? 2.4 : 2.8),
+          color: sunCol.clone().multiplyScalar(isSunset ? 1.35 : 1.55),
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.40,
           depthWrite: false,
           toneMapped: false
         })
@@ -703,14 +702,14 @@ export class HighwayWorld {
       sunHalo.position.copy(sunVec).multiplyScalar(43);
       envScene.add(sunHalo);
 
-      // Subtle overhead studio sky bounce strip so roofs & hoods gleam cleanly even away from the sun
+      // Soft overhead sky bounce strip for clean smooth car roofs & hoods
       const zenithFill = new THREE.Mesh(
-        new THREE.PlaneGeometry(60, 22),
+        new THREE.PlaneGeometry(60, 24),
         new THREE.MeshBasicMaterial({
-          color: new THREE.Color(isSunset ? '#e8a88c' : '#d8eeff').multiplyScalar(isSunset ? 1.35 : 1.75),
+          color: new THREE.Color(isSunset ? '#e8a88c' : '#d8eeff').multiplyScalar(isSunset ? 1.05 : 1.25),
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.35,
+          opacity: 0.28,
           toneMapped: false
         })
       );
@@ -718,7 +717,7 @@ export class HighwayWorld {
       zenithFill.rotation.x = Math.PI / 2;
       envScene.add(zenithFill);
 
-      const envRT = this.pmrem.fromScene(envScene, 0.015, 0.1, 120);
+      const envRT = this.pmrem.fromScene(envScene, 0.018, 0.1, 120);
       skyTex.dispose();
       envScene.traverse((o) => {
         if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
@@ -758,9 +757,9 @@ export class HighwayWorld {
       this.skylineSilMat.color.setHex(isSunset ? 0x3b3148 : 0x7898b0);
     }
 
-    // Street lamp glow sprites & 6-style architecture lighting
+    // Sleek restrained street lamp glow sprites & 6-style architecture lighting
     for (const m of this.lampGlowMats) {
-      m.opacity = cfg.lampGlow ? 0.78 : 0.0;
+      m.opacity = cfg.lampGlow ? 0.28 : 0.0;
     }
     this.archKit.setEnvironment(cfg);
 

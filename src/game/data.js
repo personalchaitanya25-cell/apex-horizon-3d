@@ -162,30 +162,30 @@ export const ENVIRONMENTS = {
   sunset: {
     id: 'sunset',
     label: 'Sunset',
-    skyTop: '#16274d',
-    skyMid: '#5a386b',
-    skyHorizon: '#e87f52',
-    skyLow: '#f8b976',
-    sunColor: 0xffe4b8,
-    sunGlow: '#ff9a56',
-    sunPos: [56, 26, -240],
-    fogColor: 0xc2775a,
-    fogDensity: 0.0022,
-    fogNear: 95,
-    fogFar: 320,
-    hemiSky: 0xffb88c,
-    hemiGround: 0x333c58,
-    hemiIntensity: 1.02,
-    dirColor: 0xffc780,
-    dirIntensity: 2.95,
-    dirPos: [38, 28, -26],
+    skyTop: '#1b2f5a',
+    skyMid: '#6e4e72',
+    skyHorizon: '#e99864',
+    skyLow: '#f8cb92',
+    sunColor: 0xffe6ba,
+    sunGlow: '#ffaa64',
+    sunPos: [56, 28, -240],
+    fogColor: 0xc98b6c,
+    fogDensity: 0.00145,
+    fogNear: 120,
+    fogFar: 360,
+    hemiSky: 0xffcda0,
+    hemiGround: 0x2c344d,
+    hemiIntensity: 0.92,
+    dirColor: 0xffd28f,
+    dirIntensity: 2.85,
+    dirPos: [42, 30, -24],
     fillColor: 0x6ea0eb,
-    fillIntensity: 0.72,
-    roadTint: 0xe8ecf4,
-    grassTint: 0x9eb09a,
+    fillIntensity: 0.68,
+    roadTint: 0xd0d6e2,
+    grassTint: 0x8ea48c,
     lampGlow: true,
-    buildingWindowAlpha: 0.92,
-    exposure: 1.04
+    buildingWindowAlpha: 0.72,
+    exposure: 1.0
   },
   day: {
     id: 'day',
@@ -198,9 +198,9 @@ export const ENVIRONMENTS = {
     sunGlow: '#ffe8ad',
     sunPos: [-98, 92, -195],
     fogColor: 0xa4c8e2,
-    fogDensity: 0.00175,
-    fogNear: 120,
-    fogFar: 360,
+    fogDensity: 0.00125,
+    fogNear: 135,
+    fogFar: 385,
     hemiSky: 0xd0eaff,
     hemiGround: 0x4c584e,
     hemiIntensity: 0.96,
@@ -226,9 +226,9 @@ export const ENVIRONMENTS = {
     sunGlow: '#ffd485',
     sunPos: [55, 62, -220],
     fogColor: 0xdfb482,
-    fogDensity: 0.0029,
-    fogNear: 75,
-    fogFar: 280,
+    fogDensity: 0.0021,
+    fogNear: 95,
+    fogFar: 310,
     hemiSky: 0xffe4b5,
     hemiGround: 0x9b5a34,
     hemiIntensity: 1.48,
@@ -254,9 +254,9 @@ export const ENVIRONMENTS = {
     sunGlow: '#dceeff',
     sunPos: [-45, 58, -230],
     fogColor: 0xcbe0f0,
-    fogDensity: 0.0031,
-    fogNear: 68,
-    fogFar: 265,
+    fogDensity: 0.0022,
+    fogNear: 90,
+    fogFar: 295,
     hemiSky: 0xeaf4ff,
     hemiGround: 0x8ea6be,
     hemiIntensity: 1.52,
@@ -368,12 +368,91 @@ export function getDefaultSave() {
       volume: 0.75,
       autoAccel: false,
       controls: 'buttons', // 'buttons' | 'tilt'
-      music: true
+      music: true,
+      touchLayout: getDefaultTouchLayout()
     },
     daily: {
       streak: 0,
       lastClaimDay: ''
     }
+  };
+}
+
+export const TOUCH_PRESETS = {
+  default: {
+    label: 'DEFAULT',
+    items: {
+      steer: { x: 13, y: 84, scale: 1.0, opacity: null },
+      brake: { x: 77, y: 86, scale: 1.0, opacity: null },
+      gas:   { x: 90, y: 81, scale: 1.0, opacity: null },
+      nitro: { x: 77, y: 63, scale: 1.0, opacity: null },
+      hb:    { x: 90, y: 55, scale: 1.0, opacity: null }
+    }
+  },
+  compact: {
+    label: 'COMPACT',
+    items: {
+      steer: { x: 11, y: 87, scale: 0.86, opacity: null },
+      brake: { x: 80, y: 88, scale: 0.86, opacity: null },
+      gas:   { x: 91, y: 84, scale: 0.88, opacity: null },
+      nitro: { x: 80, y: 69, scale: 0.84, opacity: null },
+      hb:    { x: 91, y: 62, scale: 0.84, opacity: null }
+    }
+  },
+  swap: {
+    label: 'SWAP',
+    items: {
+      steer: { x: 87, y: 84, scale: 1.0, opacity: null },
+      brake: { x: 23, y: 86, scale: 1.0, opacity: null },
+      gas:   { x: 10, y: 81, scale: 1.0, opacity: null },
+      nitro: { x: 23, y: 63, scale: 1.0, opacity: null },
+      hb:    { x: 10, y: 55, scale: 1.0, opacity: null }
+    }
+  }
+};
+
+export function cloneTouchItems(presetKey = 'default') {
+  const src = (TOUCH_PRESETS[presetKey] || TOUCH_PRESETS.default).items;
+  const out = {};
+  for (const [k, v] of Object.entries(src)) {
+    out[k] = { x: v.x, y: v.y, scale: v.scale, opacity: v.opacity };
+  }
+  return out;
+}
+
+export function getDefaultTouchLayout() {
+  return {
+    preset: 'default',
+    style: 'glass', // 'glass' | 'outline' | 'solid'
+    globalOpacity: 0.82,
+    globalScale: 1.0,
+    items: cloneTouchItems('default')
+  };
+}
+
+function mergeTouchLayout(raw) {
+  const def = getDefaultTouchLayout();
+  if (!raw || typeof raw !== 'object') return def;
+  const items = cloneTouchItems('default');
+  if (raw.items && typeof raw.items === 'object') {
+    for (const k of Object.keys(items)) {
+      const src = raw.items[k];
+      if (!src || typeof src !== 'object') continue;
+      items[k] = {
+        x: Number.isFinite(src.x) ? Math.max(4, Math.min(96, src.x)) : items[k].x,
+        y: Number.isFinite(src.y) ? Math.max(10, Math.min(95, src.y)) : items[k].y,
+        scale: Number.isFinite(src.scale) ? Math.max(0.7, Math.min(1.4, src.scale)) : items[k].scale,
+        opacity: Number.isFinite(src.opacity) ? Math.max(0.2, Math.min(1.0, src.opacity)) : null
+      };
+    }
+  }
+  const style = ['glass', 'outline', 'solid'].includes(raw.style) ? raw.style : def.style;
+  return {
+    preset: typeof raw.preset === 'string' ? raw.preset : def.preset,
+    style,
+    globalOpacity: Number.isFinite(raw.globalOpacity) ? Math.max(0.2, Math.min(1.0, raw.globalOpacity)) : def.globalOpacity,
+    globalScale: Number.isFinite(raw.globalScale) ? Math.max(0.7, Math.min(1.4, raw.globalScale)) : def.globalScale,
+    items
   };
 }
 
@@ -389,7 +468,11 @@ export function loadSave() {
       paints: { ...def.paints, ...(parsed.paints || {}) },
       upgrades: { ...(parsed.upgrades || {}) },
       raceConfig: { ...def.raceConfig, ...(parsed.raceConfig || {}) },
-      settings: { ...def.settings, ...(parsed.settings || {}) },
+      settings: {
+        ...def.settings,
+        ...(parsed.settings || {}),
+        touchLayout: mergeTouchLayout(parsed.settings?.touchLayout)
+      },
       daily: { ...def.daily, ...(parsed.daily || {}) },
       unlockedCars: Array.isArray(parsed.unlockedCars) && parsed.unlockedCars.length
         ? Array.from(new Set(['veloce', ...parsed.unlockedCars]))

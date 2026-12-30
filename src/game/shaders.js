@@ -369,35 +369,31 @@ export function enhanceWetRoadMaterial(mat, opts = {}) {
             wetDamp = smoothstep(0.24, 0.78, wetBreak * 0.9 + 0.12) * uWetStrength;
           }
 
-          // Preserve bright painted double-yellow & white lane lines while darkening wet asphalt pores
+          // Preserve bright painted double-yellow & white lane lines while keeping rich dark slate asphalt
           float paintMask = smoothstep(0.32, 0.62, max(diffuseColor.r, diffuseColor.g));
-          float wetDark = mix(mix(1.0, 0.56, wetDamp * 0.88) * mix(1.0, 0.74, wetPuddle), 0.92, paintMask);
+          float wetDark = mix(mix(1.0, 0.78, wetDamp * 0.75) * mix(1.0, 0.84, wetPuddle), 0.96, paintMask);
           diffuseColor.rgb *= wetDark;
         }`
       )
-      // 4) Dynamic puddle roughness flattening (velvety wet puddles ~0.16, damp streaks ~0.36 — zero cream blowouts!)
+      // 4) Dynamic puddle roughness flattening (velvety satin asphalt ~0.42-0.56, zero greasy mirror blowout!)
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         if (uWetStrength > 0.01) {
-          roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.36), wetDamp * 0.68);
-          roughnessFactor = mix(roughnessFactor, 0.16, wetPuddle * 0.86);
+          roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.56), wetDamp * 0.52);
+          roughnessFactor = mix(roughnessFactor, 0.36, wetPuddle * 0.55);
         }`
       )
-      // 5) Gently damp asphalt bumps inside calm puddles + subtle animated rain micro-ripples
+      // 5) Gently calm asphalt micro-bumps inside smooth damp streaks (no animated shimmering flicker!)
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
         if (uWetStrength > 0.01 && wetPuddle > 0.02) {
           vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          vec2 rp = vec2(vWetWorldPos.x, vWetWorldPos.z - uWetScrollZ) * 0.65;
-          float r1 = sin(rp.x * 5.2 + rp.y * 4.1 - uWetTime * 4.6) * cos(rp.x * 3.7 - rp.y * 5.8 + uWetTime * 3.8);
-          float ripAmp = r1 * 0.016 * wetPuddle * uWetStrength;
-          vec3 flatWaterN = normalize(upV + vec3(ripAmp, 0.0, ripAmp * 0.8));
-          normal = normalize(mix(normal, flatWaterN, clamp(wetPuddle * 0.72, 0.0, 0.62)));
+          normal = normalize(mix(normal, upV, clamp(wetPuddle * 0.62, 0.0, 0.58)));
         }`
       )
-      // 6) Physically grounded Fresnel-additive reflections (NO opaque peach/tan stickers!)
+      // 6) Restrained physically grounded Fresnel reflections (velvet dark road like reference!)
       .replace(
         '#include <opaque_fragment>',
         `if (uWetStrength > 0.01) {
@@ -405,61 +401,51 @@ export function enhanceWetRoadMaterial(mat, opts = {}) {
           float viewDist = length(viewVecW);
           vec3 viewDirW = viewVecW / max(viewDist, 0.001);
           float nDotV = clamp(viewDirW.y, 0.0, 1.0);
-          float fresnelW = pow(1.0 - nDotV, 3.6);
-          float puddleVis = clamp(wetPuddle * 1.10 + wetDamp * 0.24, 0.0, 1.0);
+          float fresnelW = pow(1.0 - nDotV, 4.0);
+          float puddleVis = clamp(wetPuddle * 0.72 + wetDamp * 0.16, 0.0, 1.0);
           float reflectMask = fresnelW * puddleVis * uWetStrength;
-          float distFade = 1.0 - smoothstep(105.0, 260.0, viewDist);
+          float distFade = 1.0 - smoothstep(95.0, 220.0, viewDist);
 
-          // A) Subtle dark sky/cloud sheen (additive-leaning so wet puddles stay deep glossy charcoal, NEVER opaque tan!)
+          // A) Soft dark atmospheric sky sheen (never bright opaque beige/tan wash)
           vec2 refCoord = vec2(vWetWorldPos.x, vWetWorldPos.z - uWetScrollZ);
-          float cloudBand = 0.5 + 0.5 * sin(refCoord.x * 0.09 + refCoord.y * 0.035 + uWetTime * 0.08);
+          float cloudBand = 0.5 + 0.5 * sin(refCoord.x * 0.08 + refCoord.y * 0.03);
           vec3 skyRef = mix(uWetHorizonCol, uWetSkyCol, clamp(nDotV * 2.2, 0.0, 1.0));
-          skyRef = mix(skyRef * 0.55, skyRef * 0.82, cloudBand * (uWetIsSunset > 0.5 ? 0.55 : 0.72));
+          skyRef = mix(skyRef * 0.42, skyRef * 0.64, cloudBand * 0.6);
 
-          // B) Soft dark building silhouette reflections flanking urban avenues
-          float laneEdge = smoothstep(0.14, 0.48, abs(vWetUv.x - 0.5));
-          if (uWetHasBuildings > 0.5) {
-            float bldgWave = smoothstep(0.15, 0.75, 0.5 + 0.5 * sin(refCoord.y * 0.085));
-            float winSpark = smoothstep(0.76, 0.96, 0.5 + 0.5 * sin(refCoord.y * 0.75 + sin(refCoord.x * 1.9) * 1.5));
-            float bldgSil = laneEdge * bldgWave * (0.52 + uWetPlainPatch * 0.16);
-            vec3 bldgCol = mix(vec3(0.03, 0.04, 0.07), uWetLampCol * 0.42, winSpark * (uWetIsSunset > 0.5 ? 0.78 : 0.20));
-            skyRef = mix(skyRef, bldgCol, bldgSil * 0.70);
-          }
+          float laneEdge = smoothstep(0.18, 0.48, abs(vWetUv.x - 0.5));
+          outgoingLight += skyRef * reflectMask * distFade * (uWetIsSunset > 0.5 ? 0.09 : 0.12);
 
-          // Restrained physical Fresnel sheen preserves dark glossy asphalt & cracks underneath!
-          outgoingLight += skyRef * reflectMask * distFade * (uWetIsSunset > 0.5 ? 0.19 : 0.28);
-
-          // C) Stretched anisotropic streetlight reflection ribbons along wet lanes
+          // B) Very subtle warm streetlight lane sheen
           float lampPhase = fract((vWetWorldPos.z - uWetScrollZ) / max(8.0, uWetLampSpacing)) - 0.5;
-          float lampStreak = exp(-lampPhase * lampPhase * 15.0) * (uWetHasBuildings > 0.5 ? (0.30 + laneEdge * 0.90) : 0.75);
-          float lampPower = (uWetIsSunset > 0.5 ? 0.62 : 0.12) * lampStreak * (fresnelW * (0.35 + puddleVis * 0.85)) * distFade * uWetStrength;
+          float lampStreak = exp(-lampPhase * lampPhase * 18.0) * (uWetHasBuildings > 0.5 ? (0.18 + laneEdge * 0.62) : 0.45);
+          float lampPower = (uWetIsSunset > 0.5 ? 0.15 : 0.05) * lampStreak * (fresnelW * (0.25 + puddleVis * 0.75)) * distFade * uWetStrength;
           outgoingLight += uWetLampCol * lampPower;
 
-          // Subtle cool cyan/neon gutter accent glint at sunset/dusk
+          // C) Subtle cool edge glint at sunset
           if (uWetIsSunset > 0.5 && uWetHasBuildings > 0.5) {
-            float neonStreak = smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(refCoord.y * 0.09 + 2.4));
-            outgoingLight += uWetAccentCol * neonStreak * laneEdge * reflectMask * 0.24 * distFade;
+            float neonStreak = smoothstep(0.65, 0.96, 0.5 + 0.5 * sin(refCoord.y * 0.08 + 2.4));
+            outgoingLight += uWetAccentCol * neonStreak * laneEdge * reflectMask * 0.06 * distFade;
           }
 
-          // D) Real-time player car taillight/brake reflection ribbon & subtle headlight wash!
+          // D) Tight subtle red taillight bounce right behind the car (no giant laser rug!)
           vec2 toFrag = vWetWorldPos.xz - uWetCarPos.xz;
           vec2 carRight = vec2(-uWetCarFwd.y, uWetCarFwd.x);
           float along = dot(toFrag, uWetCarFwd);
           float across = abs(dot(toFrag, carRight));
-          float tailDist = max(0.0, -along - 2.0);
-          float td1 = (across - 0.58) / 0.42;
-          float td2 = across / 1.05;
-          float tailMask = smoothstep(-1.4, -2.3, along) * exp(-tailDist * 0.20) * (exp(-td1 * td1) + 0.35 * exp(-td2 * td2));
-          float brakeBoost = 1.0 + uWetCarBrake * 0.95;
-          float tailVis = (uWetIsSunset > 0.5 ? 0.58 : 0.30) * brakeBoost * (0.28 + wetPuddle * 0.90 + wetDamp * 0.36) * uWetStrength;
-          outgoingLight += vec3(1.0, 0.10, 0.14) * tailMask * tailVis;
+          float tailDist = max(0.0, -along - 2.1);
+          float td1 = (across - 0.56) / 0.34;
+          float td2 = across / 0.78;
+          float tailMask = smoothstep(-1.5, -2.3, along) * exp(-tailDist * 0.48) * (exp(-td1 * td1) + 0.25 * exp(-td2 * td2));
+          float brakeBoost = 1.0 + uWetCarBrake * 0.85;
+          float tailVis = (uWetIsSunset > 0.5 ? 0.18 : 0.09) * brakeBoost * (0.30 + wetPuddle * 0.45 + wetDamp * 0.22) * uWetStrength;
+          outgoingLight += vec3(0.95, 0.08, 0.10) * tailMask * tailVis;
 
-          // Soft warm-white twin headlight reflection wash stretching ahead of the car
-          float headDist = max(0.0, along - 2.0);
-          float hd1 = across / 2.6;
-          float headMask = smoothstep(1.4, 2.3, along) * exp(-headDist * 0.085) * exp(-hd1 * hd1);
-          float headVis = (uWetIsSunset > 0.5 ? 0.24 : 0.08) * (0.25 + wetPuddle * 0.85 + wetDamp * 0.35) * uWetStrength;
-          outgoingLight += vec3(0.95, 0.94, 0.86) * headMask * headVis;
+          // Gentle warm twin headlight bounce directly ahead
+          float headDist = max(0.0, along - 2.1);
+          float hd1 = across / 2.2;
+          float headMask = smoothstep(1.5, 2.3, along) * exp(-headDist * 0.14) * exp(-hd1 * hd1);
+          float headVis = (uWetIsSunset > 0.5 ? 0.10 : 0.04) * (0.28 + wetPuddle * 0.45) * uWetStrength;
+          outgoingLight += vec3(0.98, 0.94, 0.84) * headMask * headVis;
         }
         #include <opaque_fragment>`
       );

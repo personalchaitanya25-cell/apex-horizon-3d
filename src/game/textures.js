@@ -505,14 +505,14 @@ export function createRoadTextures(isTwoWay = false) {
 
   // Very subtle paint micro-wear speckles (keeps markings realistic, never digital-flat)
   const paintWear = seededRand(777);
-  ctx.fillStyle = 'rgba(35, 39, 47, 0.14)';
-  for (let i = 0; i < 650; i++) {
+  ctx.fillStyle = 'rgba(35, 39, 47, 0.07)';
+  for (let i = 0; i < 120; i++) {
     const pick = Math.floor(paintWear() * 5);
     let px = 0;
     if (pick === 0) px = roadStart + paintWear() * 10;
     else if (pick === 1) px = roadEnd - 10 + paintWear() * 10;
     else px = roadStart + lanePx * (pick - 1) - 5 + paintWear() * 10;
-    ctx.fillRect(px, paintWear() * h, 1 + paintWear() * 2, 1 + paintWear() * 2);
+    ctx.fillRect(px, paintWear() * h, 1 + paintWear() * 1.5, 1 + paintWear() * 1.5);
   }
 
   const colorMap = new THREE.CanvasTexture(colorCanvas);
@@ -521,8 +521,7 @@ export function createRoadTextures(isTwoWay = false) {
   colorMap.wrapT = THREE.RepeatWrapping;
   colorMap.anisotropy = 8;
 
-  // --- Smooth Physically-Believable Roughness Map (512x512) ---
-  // Eliminates harsh mirror stripes and sparkly noise while preserving soft sunset roll-off
+  // --- Smooth Physically-Believable Roughness Map (512x512, zero sparkle noise!) ---
   const rs = 512;
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = rs;
@@ -533,35 +532,31 @@ export function createRoadTextures(isTwoWay = false) {
   const sh512 = (shoulderPx / w) * rs;
   const roadSpan512 = rs - sh512 * 2;
   const lane512 = roadSpan512 / 4;
-  const rMicroRand = seededRand(159);
 
   for (let y = 0; y < rs; y++) {
     const ny = y / rs;
     for (let x = 0; x < rs; x++) {
       const nx = x / rs;
       const m = sampleN(nMacro, nx, ny);
-      const mid = sampleN(nMid, nx, ny);
-      const micro = (rMicroRand() - 0.5) * 14;
       let val;
 
       if (x < sh512 || x >= rs - sh512) {
         const edgeDist = x < sh512 ? x : (rs - 1 - x);
-        // Concrete shoulder stays matte (224-246); rainwater gutter slightly damp/smoother (128)
-        val = edgeDist < 11 ? 128 + edgeDist * 6 + micro * 0.4 : 226 + (m - 0.5) * 20 + micro * 0.6;
+        val = edgeDist < 11 ? 185 + edgeDist * 4 : 234 + (m - 0.5) * 12;
       } else {
-        // Dark mineral asphalt base ~216 (matte-satin), broad bitumen/aggregate patches vary +-26
-        val = 216 + (m - 0.5) * 38 + (mid - 0.5) * 20 + micro;
-        // Soft Gaussian tire-path polishing (subtle silky sky/sun sheen down each lane!)
+        // Rich dark velvety asphalt base ~224 (0.88), gentle macro variation only
+        val = 224 + (m - 0.5) * 16;
+        // Soft subtle tire-path polish (~0.70, never shiny brown grease!)
         const li = Math.min(3, Math.floor((x - sh512) / lane512));
         const cx = sh512 + lane512 * (li + 0.5);
-        const mod = 0.72 + wearMod[li][y * 2] * 0.48;
-        const dl = (x - (cx - lane512 * 0.24)) / (lane512 * 0.16);
-        const dr = (x - (cx + lane512 * 0.24)) / (lane512 * 0.16);
+        const mod = 0.72 + wearMod[li][y * 2] * 0.36;
+        const dl = (x - (cx - lane512 * 0.24)) / (lane512 * 0.18);
+        const dr = (x - (cx + lane512 * 0.24)) / (lane512 * 0.18);
         const tireSmooth = Math.min(1, Math.exp(-dl * dl) + Math.exp(-dr * dr));
-        val -= tireSmooth * 96 * mod; // drops toward ~108-136 (0.42-0.53) for natural daylight grazing streaks
+        val -= tireSmooth * 42 * mod;
       }
 
-      const v = Math.max(88, Math.min(248, Math.round(val)));
+      const v = Math.max(156, Math.min(248, Math.round(val)));
       const idx = (y * rs + x) * 4;
       rd[idx] = v;
       rd[idx + 1] = v;
@@ -571,8 +566,8 @@ export function createRoadTextures(isTwoWay = false) {
   }
   rctx.putImageData(rImg, 0, 0);
 
-  // Retro-reflective thermoplastic lane paint is noticeably sleeker than raw tarmac
-  rctx.fillStyle = 'rgb(96,96,96)';
+  // Retro-reflective thermoplastic lane paint is cleanly slightly smoother than tarmac
+  rctx.fillStyle = 'rgb(118,118,118)';
   rctx.fillRect(sh512 - 0.5, 0, 5.5, rs);
   rctx.fillRect(rs - sh512 - 5, 0, 5.5, rs);
   for (let i = 1; i < 4; i++) {
@@ -593,7 +588,7 @@ export function createRoadTextures(isTwoWay = false) {
   roughMap.wrapT = THREE.RepeatWrapping;
   roughMap.anisotropy = 8;
 
-  // --- Silky Fine-Aggregate Height -> Sobel Normal Map (512x512) ---
+  // --- Smooth Asphalt Height -> Subtle Sobel Normal Map (512x512, ZERO sand grain!) ---
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = rs;
   bumpCanvas.height = rs;
@@ -606,23 +601,19 @@ export function createRoadTextures(isTwoWay = false) {
     const ny = y / rs;
     for (let x = 0; x < rs; x++) {
       const nx = x / rs;
-      const mid = sampleN(nMid, nx, ny);
-      const fine = sampleN(nFine, nx, ny);
       const macro = sampleN(nMacro, nx, ny);
-      // Asphalt aggregate grain + subtle paving surface undulation + light wheel-path rutting
-      let hv = 128 + (macro - 0.5) * 18 + (mid - 0.5) * 22 + (fine - 0.5) * 22 + (bRand() - 0.5) * 16;
-      if (bRand() < 0.025) hv -= 18; // subtle mineral void pits
-      if (bRand() < 0.018) hv += 16; // gentle stone chip peaks
+      const mid = sampleN(nMid, nx, ny);
+      // Clean paved highway undulation + light wheel ruts (zero rocky white-noise grain!)
+      let hv = 128 + (macro - 0.5) * 8 + (mid - 0.5) * 4;
       if (x < sh512 || x >= rs - sh512) {
         const edgeDist = x < sh512 ? x : (rs - 1 - x);
-        // Slightly raised shoulder slab with crisp recessed gutter groove at outer barrier
-        hv += edgeDist < 10 ? -34 + edgeDist * 3.4 : 14;
+        hv += edgeDist < 10 ? -22 + edgeDist * 2.2 : 10;
       } else {
         const li = Math.min(3, Math.floor((x - sh512) / lane512));
         const cx = sh512 + lane512 * (li + 0.5);
         const dl = (x - (cx - lane512 * 0.24)) / (lane512 * 0.16);
         const dr = (x - (cx + lane512 * 0.24)) / (lane512 * 0.16);
-        hv -= Math.min(1, Math.exp(-dl * dl) + Math.exp(-dr * dr)) * 12; // subtle wheel rut
+        hv -= Math.min(1, Math.exp(-dl * dl) + Math.exp(-dr * dr)) * 7;
       }
       const v = Math.max(0, Math.min(255, Math.round(hv)));
       const idx = (y * rs + x) * 4;
@@ -634,51 +625,20 @@ export function createRoadTextures(isTwoWay = false) {
   }
   bctx.putImageData(bImg, 0, 0);
 
-  // Subtle branching asphalt hairline cracks (recessed V-groove + faint raised tar-seal lip)
-  const drawCrack = (sx, sy, len, dirAng, depth = 0) => {
-    let cx = sx, cy = sy, ang = dirAng;
-    bctx.strokeStyle = 'rgba(28,28,28,0.85)';
-    bctx.lineWidth = depth === 0 ? 1.8 : 1.0;
-    bctx.beginPath();
-    bctx.moveTo(cx, cy);
-    const steps = Math.max(4, Math.floor(len / 8));
-    for (let s = 0; s < steps; s++) {
-      ang += (bRand() - 0.5) * 0.72;
-      cx += Math.cos(ang) * 8;
-      cy += Math.sin(ang) * 8;
-      bctx.lineTo(cx, cy);
-      if (depth === 0 && s > 2 && bRand() < 0.22) {
-        drawCrack(cx, cy, len * 0.42, ang + (bRand() > 0.5 ? 0.65 : -0.65), 1);
-      }
-    }
-    bctx.stroke();
-  };
-  for (let i = 0; i < 8; i++) {
-    const px = sh512 + 24 + bRand() * (rs - sh512 * 2 - 48);
-    const py = 24 + bRand() * (rs - 48);
-    drawCrack(px, py, 36 + bRand() * 44, bRand() * Math.PI * 2, 0);
-  }
-
   // Subtle paving-machine lane seams
   for (let s = 1; s < 4; s++) {
     const sx = sh512 + lane512 * s;
-    bctx.fillStyle = 'rgb(96,96,96)';
+    bctx.fillStyle = 'rgb(112,112,112)';
     bctx.fillRect(sx - 1.5, 0, 3, rs);
   }
-  // Milled shoulder rumble-strip indentations
-  bctx.fillStyle = 'rgb(74,74,74)';
-  for (let y = 2; y < rs; y += 8) {
-    bctx.fillRect(sh512 - 17, y, 4, 3);
-    bctx.fillRect(rs - sh512 + 13, y, 4, 3);
-  }
-  // Raised low-profile curb stones
+  // Low-profile curb stones
   for (let y = 0; y < rs; y += 32) {
-    bctx.fillStyle = (y / 32) % 2 === 0 ? 'rgb(186,186,186)' : 'rgb(172,172,172)';
+    bctx.fillStyle = (y / 32) % 2 === 0 ? 'rgb(164,164,164)' : 'rgb(152,152,152)';
     bctx.fillRect(sh512 - 11, y + 1, 8, 30);
     bctx.fillRect(rs - sh512 + 3, y + 1, 8, 30);
   }
-  // Slightly raised thermoplastic paint height so low sunset rakes gently across markings
-  bctx.fillStyle = 'rgb(166,166,166)';
+  // Slightly raised thermoplastic paint height
+  bctx.fillStyle = 'rgb(154,154,154)';
   bctx.fillRect(sh512 - 0.5, 0, 5.5, rs);
   bctx.fillRect(rs - sh512 - 5, 0, 5.5, rs);
   for (let i = 1; i < 4; i++) {
@@ -697,7 +657,7 @@ export function createRoadTextures(isTwoWay = false) {
   bumpMap.wrapS = THREE.ClampToEdgeWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
 
-  const normalMap = heightCanvasToNormalTexture(bumpCanvas, 2.0, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
+  const normalMap = heightCanvasToNormalTexture(bumpCanvas, 0.48, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
   normalMap.anisotropy = 8;
 
   const wetMap = createWetPuddleMask(256, isTwoWay ? 619 : 612, 4);
@@ -964,38 +924,30 @@ export function createBuildingMaterialMaps(variant = 0) {
       }
     }
   } else if (!st.metal) {
-    // Architectural precast concrete / limestone pitting + mottled roughness variation
-    const hImg = hctx.getImageData(0, 0, rs, rs);
-    const hd = hImg.data;
-    const rImg = rctx.getImageData(0, 0, rs, rs);
-    const rd = rImg.data;
-    for (let i = 0; i < hd.length; i += 4) {
-      const n = Math.floor((rand() - 0.5) * 36);
-      const hv = Math.max(140, Math.min(235, 198 + n));
-      hd[i] = hv; hd[i + 1] = hv; hd[i + 2] = hv;
-      const rv = Math.max(194, Math.min(248, st.wallRough + Math.floor((rand() - 0.5) * 26)));
-      rd[i] = rv; rd[i + 1] = rv; rd[i + 2] = rv;
-    }
-    hctx.putImageData(hImg, 0, 0);
-    rctx.putImageData(rImg, 0, 0);
+    // Smooth precast concrete / limestone tonal balance (ZERO per-pixel static noise!)
+    hctx.fillStyle = 'rgb(198,198,198)';
+    hctx.fillRect(0, 0, rs, rs);
+    rctx.fillStyle = `rgb(${Math.max(198, Math.min(244, st.wallRough))},${Math.max(198, Math.min(244, st.wallRough))},${Math.max(198, Math.min(244, st.wallRough))})`;
+    rctx.fillRect(0, 0, rs, rs);
   } else {
-    // Anodized curtain-wall metal/glass micro-brushed relief + subtle panel roughness sheen variation
-    for (let i = 0; i < 64; i++) {
+    // Subtle anodized curtain-wall panel variation
+    for (let i = 0; i < 24; i++) {
       const px = Math.floor(rand() * rs);
-      hctx.fillStyle = rand() > 0.5 ? 'rgba(235,235,235,0.22)' : 'rgba(165,165,165,0.22)';
-      hctx.fillRect(px, 0, 2, rs);
-      const rv = Math.max(58, Math.min(138, st.wallRough + Math.floor((rand() - 0.5) * 34)));
+      hctx.fillStyle = rand() > 0.5 ? 'rgba(218,218,218,0.16)' : 'rgba(182,182,182,0.16)';
+      hctx.fillRect(px, 0, 4, rs);
+      const rv = Math.max(76, Math.min(138, st.wallRough + Math.floor((rand() - 0.5) * 18)));
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rctx.fillRect(px, 0, 3, rs);
+      rctx.fillRect(px, 0, 4, rs);
     }
   }
 
-  // Subtle natural architectural cladding grain (stone, precast concrete, or brushed aluminum)
+  // Ultra-subtle architectural stone warmth (kept minimal to prevent shimmering moiré!)
   if (st.stoneGrain > 0) {
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
+    const softGrain = Math.min(st.stoneGrain, 3.0);
     for (let i = 0; i < d.length; i += 4) {
-      const n = (rand() - 0.5) * st.stoneGrain * 2;
+      const n = (rand() - 0.5) * softGrain * 2;
       d[i] = Math.max(0, Math.min(255, d[i] + n));
       d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
       d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
@@ -1210,7 +1162,7 @@ export function createBuildingMaterialMaps(variant = 0) {
   metalMap.wrapT = THREE.RepeatWrapping;
   metalMap.anisotropy = 8;
 
-  const normalMap = heightCanvasToNormalTexture(hc, 2.6, THREE.RepeatWrapping, THREE.RepeatWrapping);
+  const normalMap = heightCanvasToNormalTexture(hc, 0.72, THREE.RepeatWrapping, THREE.RepeatWrapping);
   normalMap.anisotropy = 8;
 
   // Baked procedural architectural AO map (darkens deep window recesses, sills, overhangs & story seams)
@@ -1567,22 +1519,45 @@ export function createHeadlightBeamTexture() {
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, 256, 512);
 
-  // Twin overlapping soft beams extending forward (-Z = top of canvas)
-  for (const cx of [78, 178]) {
-    const grad = ctx.createRadialGradient(cx, 480, 10, cx, 260, 260);
-    grad.addColorStop(0.0, 'rgba(255, 250, 228, 0.72)');
-    grad.addColorStop(0.28, 'rgba(235, 245, 255, 0.34)');
-    grad.addColorStop(0.68, 'rgba(210, 232, 255, 0.10)');
-    grad.addColorStop(1.0, 'rgba(200, 225, 255, 0)');
-    ctx.fillStyle = grad;
+  // Soft Gaussian twin elliptical beams dissolving smoothly on ALL 4 edges (zero hard trapezoid/square borders!)
+  for (const cx of [84, 172]) {
+    ctx.save();
+    ctx.translate(cx, 290);
+    ctx.scale(0.56, 1.0);
+    const g = ctx.createRadialGradient(0, 150, 8, 0, 0, 220);
+    g.addColorStop(0.0, 'rgba(255, 250, 226, 0.58)');
+    g.addColorStop(0.22, 'rgba(248, 246, 232, 0.30)');
+    g.addColorStop(0.52, 'rgba(225, 238, 255, 0.11)');
+    g.addColorStop(0.82, 'rgba(210, 230, 255, 0.025)');
+    g.addColorStop(1.0, 'rgba(200, 225, 255, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(cx - 24, 505);
-    ctx.lineTo(cx - 98, 24);
-    ctx.lineTo(cx + 98, 24);
-    ctx.lineTo(cx + 24, 505);
-    ctx.closePath();
+    ctx.arc(0, 0, 220, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
+
+  // Soft wide low-beam pool fading cleanly near bumper and sides
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const maskY = ctx.createLinearGradient(0, 0, 0, 512);
+  maskY.addColorStop(0.0, 'rgba(255,255,255,0)');
+  maskY.addColorStop(0.18, 'rgba(255,255,255,0.65)');
+  maskY.addColorStop(0.75, 'rgba(255,255,255,1)');
+  maskY.addColorStop(0.95, 'rgba(255,255,255,0.45)');
+  maskY.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = maskY;
+  ctx.fillRect(0, 0, 256, 512);
+
+  const maskX = ctx.createLinearGradient(0, 0, 256, 0);
+  maskX.addColorStop(0.0, 'rgba(255,255,255,0)');
+  maskX.addColorStop(0.16, 'rgba(255,255,255,1)');
+  maskX.addColorStop(0.84, 'rgba(255,255,255,1)');
+  maskX.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = maskX;
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1891,7 +1866,7 @@ export function createCityRoadTextures() {
   hctx.fillRect(hs * 0.5 - 10, 0, 6, hs);
   hctx.fillRect(hs * 0.5 + 4, 0, 6, hs);
 
-  const normalMap = heightCanvasToNormalTexture(hc, 2.05, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
+  const normalMap = heightCanvasToNormalTexture(hc, 0.48, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
   normalMap.anisotropy = 8;
 
   const wetMap = createWetPuddleMask(256, 731, 2);
@@ -2005,7 +1980,7 @@ export function createSidewalkMaps() {
   roughMap.wrapT = THREE.RepeatWrapping;
   roughMap.anisotropy = 8;
 
-  const normalMap = heightCanvasToNormalTexture(hc, 2.25, THREE.RepeatWrapping, THREE.RepeatWrapping);
+  const normalMap = heightCanvasToNormalTexture(hc, 0.62, THREE.RepeatWrapping, THREE.RepeatWrapping);
   normalMap.anisotropy = 8;
 
   return { colorMap, roughMap, normalMap };
