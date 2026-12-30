@@ -1731,6 +1731,112 @@ $('btn-settings-close').addEventListener('click', () => {
   $('modal-settings').classList.add('hidden');
 });
 
+// ================= DOWNLOADS & APP INFO HUB =================
+const RELEASES_LATEST_URL = 'https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/latest';
+let dlCopyResetTimer = null;
+
+function detectRuntimePlatform() {
+  const ua = navigator.userAgent || '';
+  const isCapacitorNative = !!window.Capacitor?.isNativePlatform?.();
+  if (isCapacitorNative || (/android/i.test(ua) && /; wv\)/i.test(ua))) {
+    return { key: 'android', label: 'ANDROID APP' };
+  }
+  if (/electron/i.test(ua)) {
+    return { key: 'windows', label: 'WINDOWS APP' };
+  }
+  if (/android/i.test(ua)) {
+    return { key: 'android', label: 'ANDROID WEB' };
+  }
+  if (/win/i.test(ua)) {
+    return { key: 'windows', label: 'WINDOWS WEB' };
+  }
+  return { key: 'web', label: 'WEB BROWSER' };
+}
+
+function openDownloadsModal() {
+  sound.unlock();
+  sound.playUiTap();
+  const info = detectRuntimePlatform();
+  const badge = $('dl-platform-badge');
+  if (badge) badge.textContent = info.label;
+  document.querySelectorAll('#modal-downloads .dl-card[data-platform]').forEach((card) => {
+    card.classList.toggle('is-current', card.dataset.platform === info.key);
+  });
+  $('modal-downloads').classList.remove('hidden');
+  $('btn-downloads-close')?.focus({ preventScroll: true });
+}
+
+function closeDownloadsModal() {
+  sound.playUiTap();
+  $('modal-downloads').classList.add('hidden');
+}
+
+$('btn-downloads')?.addEventListener('click', openDownloadsModal);
+$('btn-settings-downloads')?.addEventListener('click', () => {
+  $('modal-settings').classList.add('hidden');
+  openDownloadsModal();
+});
+$('btn-downloads-close')?.addEventListener('click', closeDownloadsModal);
+$('modal-downloads')?.addEventListener('click', (e) => {
+  if (e.target === $('modal-downloads')) closeDownloadsModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('modal-downloads').classList.contains('hidden')) {
+    closeDownloadsModal();
+  }
+});
+
+// Guide Tabs (Install / Update / Controls)
+document.querySelectorAll('#dl-tabs [data-dl-tab]').forEach((tabBtn) => {
+  tabBtn.addEventListener('click', () => {
+    sound.playUiTap();
+    const target = tabBtn.dataset.dlTab;
+    document.querySelectorAll('#dl-tabs [data-dl-tab]').forEach((b) => {
+      const active = b.dataset.dlTab === target;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('#modal-downloads [data-dl-pane]').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.dlPane === target);
+    });
+  });
+});
+
+// One-tap Copy Share Link
+$('btn-dl-copy')?.addEventListener('click', async () => {
+  sound.playUiTap();
+  const btn = $('btn-dl-copy');
+  const lbl = $('dl-copy-label');
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(RELEASES_LATEST_URL);
+      ok = true;
+    }
+  } catch { /* fallback below */ }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = RELEASES_LATEST_URL;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.remove();
+    } catch { ok = false; }
+  }
+  if (btn && lbl) {
+    btn.classList.toggle('is-copied', ok);
+    lbl.textContent = ok ? 'COPIED ✓' : 'COPY FAILED';
+    clearTimeout(dlCopyResetTimer);
+    dlCopyResetTimer = setTimeout(() => {
+      btn.classList.remove('is-copied');
+      lbl.textContent = 'COPY LINK';
+    }, 1900);
+  }
+});
+
 // Fullscreen + Android Chrome landscape lock when supported
 $('btn-fullscreen').addEventListener('click', async () => {
   sound.unlock();

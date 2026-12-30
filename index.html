@@ -64,6 +64,12 @@
             <strong id="menu-coins">1,200</strong>
             <span id="reward-badge" class="badge-dot hidden"></span>
           </button>
+          <button id="btn-downloads" class="icon-btn dl-trigger-btn" aria-label="Downloads & Updates" title="Download APK / EXE & Info">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0l-4-4m4 4l4-4"></path>
+              <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+            </svg>
+          </button>
           <button id="btn-settings" class="icon-btn" aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9">
               <circle cx="12" cy="12" r="3"></circle>
@@ -600,8 +606,146 @@
           <input type="range" id="set-volume" min="0" max="1" step="0.05" value="0.75" class="range-input" />
         </div>
 
+        <div class="setting-row">
+          <span class="setting-label">APP &amp; UPDATES</span>
+          <button id="btn-settings-downloads" class="btn-secondary btn-compact">DOWNLOADS</button>
+        </div>
+
         <div class="settings-footer">
           <button id="btn-reset-save" class="btn-danger-outline">RESET SAVE DATA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= DOWNLOADS & APP INFO MODAL ================= -->
+    <div id="modal-downloads" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="dl-modal-title">
+      <div class="modal-card glass-panel downloads-card">
+        <button id="btn-downloads-close" class="modal-close" aria-label="Close">✕</button>
+
+        <div class="dl-header-top">
+          <div>
+            <div class="modal-kicker">OFFICIAL RELEASES &bull; <span id="dl-version-tag">v1.0.0</span></div>
+            <h2 class="modal-title" id="dl-modal-title">DOWNLOAD &amp; INFO</h2>
+          </div>
+          <span class="dl-platform-pill" id="dl-platform-badge">WEB BROWSER</span>
+        </div>
+
+        <!-- Direct Offline App Downloads -->
+        <div class="dl-grid">
+          <a class="dl-card" data-platform="android" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/download/v1.0.0/StrangeRacers-v1.0.0-debug.apk" target="_blank" rel="noopener noreferrer">
+            <div class="dl-card-head">
+              <div class="dl-os-icon android" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="3" width="12" height="18" rx="2.5"></rect>
+                  <path d="M10 18h4"></path>
+                </svg>
+              </div>
+              <div class="dl-card-title-wrap">
+                <div class="dl-card-title">ANDROID APK</div>
+                <div class="dl-card-sub">Android 6.0+ &bull; Offline</div>
+              </div>
+              <span class="dl-current-tag hidden">ACTIVE</span>
+            </div>
+            <div class="dl-card-meta">
+              <span class="dl-size">5.97 MB</span>
+              <span class="dl-file">debug.apk</span>
+            </div>
+            <span class="dl-btn primary">DOWNLOAD APK</span>
+          </a>
+
+          <a class="dl-card" data-platform="windows" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/download/v1.0.0/StrangeRacers-Setup-1.0.0.exe" target="_blank" rel="noopener noreferrer">
+            <div class="dl-card-head">
+              <div class="dl-os-icon windows" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+                  <path d="M8 21h8M12 17v4"></path>
+                </svg>
+              </div>
+              <div class="dl-card-title-wrap">
+                <div class="dl-card-title">WINDOWS SETUP</div>
+                <div class="dl-card-sub">Win 10/11 &bull; Keeps saves</div>
+              </div>
+              <span class="dl-current-tag hidden">ACTIVE</span>
+            </div>
+            <div class="dl-card-meta">
+              <span class="dl-size">80.4 MB</span>
+              <span class="dl-file">Setup.exe</span>
+            </div>
+            <span class="dl-btn primary">DOWNLOAD EXE</span>
+          </a>
+
+          <a class="dl-card dl-card-wide" data-platform="windows-portable" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/download/v1.0.0/StrangeRacers-Portable-1.0.0.exe" target="_blank" rel="noopener noreferrer">
+            <div class="dl-card-head">
+              <div class="dl-os-icon portable" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+              </div>
+              <div class="dl-card-title-wrap">
+                <div class="dl-card-title">WINDOWS PORTABLE EXE</div>
+                <div class="dl-card-sub">No install required &bull; Run from any folder &bull; 80.1 MB</div>
+              </div>
+            </div>
+            <span class="dl-btn secondary">PORTABLE</span>
+          </a>
+        </div>
+
+        <!-- Quick Links & Share Row -->
+        <div class="dl-links-bar">
+          <a class="dl-link-chip" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/latest" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+            LATEST RELEASES
+          </a>
+          <button type="button" id="btn-dl-copy" class="dl-link-chip copy">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span id="dl-copy-label">COPY LINK</span>
+          </button>
+          <a class="dl-link-chip subtle" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/download/v1.0.0/SHA256SUMS-android.txt" target="_blank" rel="noopener noreferrer">APK SHA-256</a>
+          <a class="dl-link-chip subtle" href="https://github.com/personalchaitanya25-cell/apex-horizon-3d/releases/download/v1.0.0/SHA256SUMS-windows.txt" target="_blank" rel="noopener noreferrer">EXE SHA-256</a>
+        </div>
+
+        <!-- Unified Tabbed Guide (Install / Update / Controls) -->
+        <div class="dl-tabs-wrap">
+          <div class="dl-tabs" id="dl-tabs" role="tablist" aria-label="App Guide">
+            <button type="button" role="tab" aria-selected="true" class="active" data-dl-tab="install">INSTALL</button>
+            <button type="button" role="tab" aria-selected="false" data-dl-tab="update">UPDATE</button>
+            <button type="button" role="tab" aria-selected="false" data-dl-tab="controls">CONTROLS</button>
+          </div>
+
+          <div class="dl-tab-pane active" data-dl-pane="install" role="tabpanel">
+            <ul class="dl-list">
+              <li><strong>Android:</strong> Download APK &rarr; open file &rarr; allow <em>Install unknown apps</em> &rarr; play 100% offline.</li>
+              <li><strong>Windows:</strong> Run <em>Setup.exe</em> (or Portable). If SmartScreen warns, click <em>More info &rarr; Run anyway</em>.</li>
+              <li><strong>Privacy:</strong> Zero ads, zero login, zero background internet requests.</li>
+            </ul>
+          </div>
+
+          <div class="dl-tab-pane" data-dl-pane="update" role="tabpanel">
+            <ul class="dl-list">
+              <li><strong>Android:</strong> Download the newest APK from <em>Latest Releases</em> and install over the old app — coins, cars &amp; custom controls stay saved.</li>
+              <li><strong>Windows:</strong> Run the newer <em>Setup.exe</em> (or replace Portable EXE). Saves persist in <code>%APPDATA%</code>.</li>
+            </ul>
+            <div class="dl-note-box">
+              <strong>Note:</strong> <code>v1.0.0</code> APK is debug-signed. When a future release-signed APK arrives, uninstall the old debug app once before installing.
+            </div>
+          </div>
+
+          <div class="dl-tab-pane" data-dl-pane="controls" role="tabpanel">
+            <ul class="dl-list">
+              <li><strong>Mobile Touch:</strong> Drag, resize &amp; fade every button via <em>Settings &rarr; Customize</em>.</li>
+              <li><strong>PC Keyboard:</strong> <code>WASD</code> / Arrows drive &bull; <code>Shift</code>/<code>Space</code> nitro &bull; <code>B</code> handbrake &bull; <code>C</code> camera &bull; <code>Esc</code> pause &bull; <code>F11</code> fullscreen.</li>
+              <li><strong>Graphics:</strong> Choose <em>Potato / Low / Med / High</em> in Settings to match your phone or laptop.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
